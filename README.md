@@ -5,6 +5,8 @@ the bytes going to and from each remote host, and places each host on the map wi
 database. It streams a snapshot to the browser over Server-Sent Events, and a three.js page draws
 one arc per host, with pulses for the traffic.
 
+![The globe in public mode: arcs and pulses running from Stockholm to hosts around the world, the live rates and busiest places on the left, and the stats panel open on the right](docs/screenshot.webp)
+
 It runs in two ways:
 
 - **On your own machine:** your connections, with host names and the processes behind them.
