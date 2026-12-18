@@ -115,6 +115,7 @@ func main() {
 					next, err := capture.Open(*iface, capture.Snaplen, "ip or ip6")
 					if err == nil {
 						src, backoff = next, time.Second
+						hub.SetCaptureDown("") // healthy now, even if the interface is quiet
 						break
 					}
 					log.Printf("capture reopen failed: %v (retrying in %s)", err, backoff)

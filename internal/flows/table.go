@@ -2,6 +2,7 @@
 package flows
 
 import (
+	"container/heap"
 	"math"
 	"net/netip"
 	"sort"
@@ -69,18 +70,42 @@ func (t *Table) Evictions() uint64 {
 }
 
 // makeRoom drops the least recently seen tenth of the table (at least one flow). Evicting in batches
-// keeps the cost of a flood amortised instead of a full scan per new source.
+// keeps a flood amortised, and a bounded max-heap picks the oldest k in O(n log k) with no full sort.
 func (t *Table) makeRoom() {
-	drop := max(1, t.max/10)
-	ips := make([]netip.Addr, 0, len(t.flows))
-	for ip := range t.flows {
-		ips = append(ips, ip)
+	k := max(1, t.max/10)
+	h := &oldest{}
+	for ip, f := range t.flows {
+		switch {
+		case h.Len() < k:
+			heap.Push(h, evictee{ip, f.LastSeen})
+		case f.LastSeen.Before((*h)[0].seen):
+			(*h)[0] = evictee{ip, f.LastSeen}
+			heap.Fix(h, 0)
+		}
 	}
-	sort.Slice(ips, func(i, j int) bool { return t.flows[ips[i]].LastSeen.Before(t.flows[ips[j]].LastSeen) })
-	for _, ip := range ips[:min(drop, len(ips))] {
-		delete(t.flows, ip)
+	for _, e := range *h {
+		delete(t.flows, e.ip)
 		t.evict++
 	}
+}
+
+type evictee struct {
+	ip   netip.Addr
+	seen time.Time
+}
+
+// oldest is a max-heap on seen, so its root is the newest of the candidates and the first to be displaced.
+type oldest []evictee
+
+func (h oldest) Len() int           { return len(h) }
+func (h oldest) Less(i, j int) bool { return h[i].seen.After(h[j].seen) }
+func (h oldest) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *oldest) Push(x any)        { *h = append(*h, x.(evictee)) }
+func (h *oldest) Pop() any {
+	old := *h
+	e := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return e
 }
 
 // Add counts one packet. Packets to or from non-routable addresses are ignored.
