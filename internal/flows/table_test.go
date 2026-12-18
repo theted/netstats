@@ -87,3 +87,34 @@ func TestTickBytes(t *testing.T) {
 		t.Errorf("quiet tick: up %d down %d, want 0 and 0", f.TickUp, f.TickDown)
 	}
 }
+
+func TestCapEvictsOldest(t *testing.T) {
+	tab := New(time.Hour)
+	tab.SetMax(10)
+	base := time.Unix(1000, 0)
+	for i := 0; i < 25; i++ {
+		p := pkt(base.Add(time.Duration(i)*time.Second), capture.Up, 100)
+		p.Remote = netip.AddrFrom4([4]byte{8, 8, 8, byte(i + 1)})
+		tab.Add(p)
+	}
+	snap := tab.Snapshot()
+	if len(snap) > 10 {
+		t.Fatalf("table holds %d flows, cap is 10", len(snap))
+	}
+	if tab.Evictions() == 0 {
+		t.Fatal("no evictions counted")
+	}
+	if got := uint64(25 - len(snap)); tab.Evictions() != got {
+		t.Fatalf("evictions = %d, want %d", tab.Evictions(), got)
+	}
+	newest := netip.AddrFrom4([4]byte{8, 8, 8, 25})
+	found := false
+	for _, f := range snap {
+		if f.Remote == newest {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the newest flow was evicted")
+	}
+}

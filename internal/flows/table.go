@@ -41,11 +41,46 @@ type Table struct {
 	mu    sync.Mutex
 	flows map[netip.Addr]*Flow
 	idle  time.Duration
+	max   int    // most flows kept; 0 means no limit
+	evict uint64 // flows dropped to stay under max
 }
+
+// DefaultMax is the flow cap used by main when none is configured.
+const DefaultMax = 10000
 
 // New returns a table that forgets a host once it has been quiet for idle.
 func New(idle time.Duration) *Table {
 	return &Table{flows: make(map[netip.Addr]*Flow), idle: idle}
+}
+
+// SetMax caps the table at n flows (0 removes the cap). Past the cap the least recently seen flows
+// are evicted, so a flood of spoofed sources cannot grow memory without bound.
+func (t *Table) SetMax(n int) {
+	t.mu.Lock()
+	t.max = n
+	t.mu.Unlock()
+}
+
+// Evictions reports how many flows were dropped because the table was full.
+func (t *Table) Evictions() uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.evict
+}
+
+// makeRoom drops the least recently seen tenth of the table (at least one flow). Evicting in batches
+// keeps the cost of a flood amortised instead of a full scan per new source.
+func (t *Table) makeRoom() {
+	drop := max(1, t.max/10)
+	ips := make([]netip.Addr, 0, len(t.flows))
+	for ip := range t.flows {
+		ips = append(ips, ip)
+	}
+	sort.Slice(ips, func(i, j int) bool { return t.flows[ips[i]].LastSeen.Before(t.flows[ips[j]].LastSeen) })
+	for _, ip := range ips[:min(drop, len(ips))] {
+		delete(t.flows, ip)
+		t.evict++
+	}
 }
 
 // Add counts one packet. Packets to or from non-routable addresses are ignored.
@@ -58,6 +93,9 @@ func (t *Table) Add(p capture.Packet) {
 
 	f := t.flows[p.Remote]
 	if f == nil {
+		if t.max > 0 && len(t.flows) >= t.max {
+			t.makeRoom()
+		}
 		f = &Flow{Remote: p.Remote, FirstSeen: p.Time}
 		t.flows[p.Remote] = f
 	}
