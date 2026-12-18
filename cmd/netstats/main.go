@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -42,6 +43,7 @@ func main() {
 		public  = flag.Bool("public", false, "for a page shown to strangers: identify hosts by an opaque id instead of their address,\nand leave out process names")
 		tick    = flag.Duration("tick", 250*time.Millisecond, "how often to send a snapshot to the browser")
 		maxFlow = flag.Int("max-flows", 300, "most hosts to send per snapshot; the quietest are left off")
+		maxTab  = flag.Int("max-table-flows", envInt("NETSTATS_MAX_TABLE_FLOWS", flows.DefaultMax), "most hosts tracked at once; the least recently seen are evicted (env NETSTATS_MAX_TABLE_FLOWS; 0 means no limit)")
 		viewers = flag.Int("max-viewers", 0, "most browsers to stream to at once; 0 means no limit")
 	)
 	flag.Parse()
@@ -83,19 +85,45 @@ func main() {
 	if err != nil {
 		dieCapture(*iface, err)
 	}
-	defer src.Close()
 	dec, err := capture.NewDecoder(src.LinkType(), isLocal)
 	if err != nil {
 		log.Fatal(err)
 	}
 
+	hub := server.NewHub(*viewers)
 	table := flows.New(30 * time.Second)
+	table.SetMax(*maxTab)
 	go func() {
+		defer func() { src.Close() }()
+		backoff := time.Second
 		for {
 			data, ci, err := src.Read()
 			if err != nil {
-				return
+				if ctx.Err() != nil {
+					return
+				}
+				// Never stop capturing silently: say so on /healthz, then reopen with backoff.
+				log.Printf("capture read failed: %v", err)
+				hub.SetCaptureDown(err.Error())
+				src.Close()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(backoff):
+					}
+					next, err := capture.Open(*iface, capture.Snaplen, "ip or ip6")
+					if err == nil {
+						src, backoff = next, time.Second
+						break
+					}
+					log.Printf("capture reopen failed: %v (retrying in %s)", err, backoff)
+					hub.SetCaptureDown(err.Error())
+					backoff = min(backoff*2, 30*time.Second)
+				}
+				continue
 			}
+			hub.SetCaptureDown("")
 			if p, ok := dec.Decode(data, ci); ok {
 				table.Add(p)
 			}
@@ -110,7 +138,6 @@ func main() {
 		go names.Sniff(dnsSrc, nm)
 	}
 
-	hub := server.NewHub(*viewers)
 	srcs := sources{db: db, names: nm, home: home, maxFlows: *maxFlow, public: *public, idFor: addrID}
 	if *public {
 		srcs.idFor = hashedIDs()
@@ -233,4 +260,12 @@ func dieCapture(iface string, err error) {
 		os.Exit(1)
 	}
 	log.Fatalf("cannot capture on %s: %v", iface, err)
+}
+
+// envInt reads an integer from the environment, falling back to def when unset or invalid.
+func envInt(name string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(name)); err == nil {
+		return v
+	}
+	return def
 }

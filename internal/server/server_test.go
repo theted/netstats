@@ -99,3 +99,25 @@ func TestAssetsCachedForever(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthzReportsCaptureDown(t *testing.T) {
+	hub := NewHub(0)
+	h := Handler(hub, fstest.MapFS{})
+	get := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/healthz", nil))
+		return rec
+	}
+	if rec := get(); rec.Code != 200 {
+		t.Fatalf("healthy: status %d", rec.Code)
+	}
+	hub.SetCaptureDown("interface gone")
+	rec := get()
+	if rec.Code != 503 || !strings.Contains(rec.Body.String(), "interface gone") {
+		t.Fatalf("down: status %d body %q", rec.Code, rec.Body.String())
+	}
+	hub.SetCaptureDown("")
+	if rec := get(); rec.Code != 200 {
+		t.Fatalf("recovered: status %d", rec.Code)
+	}
+}
