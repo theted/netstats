@@ -19,6 +19,22 @@ type Hub struct {
 	subs map[chan []byte]struct{}
 	last []byte
 	max  int
+
+	healthMu sync.Mutex
+	down     string // why capture is down; empty while healthy
+}
+
+// SetCaptureDown marks capture as failed with a reason, or healthy again when reason is empty.
+func (h *Hub) SetCaptureDown(reason string) {
+	h.healthMu.Lock()
+	h.down = reason
+	h.healthMu.Unlock()
+}
+
+func (h *Hub) captureDown() string {
+	h.healthMu.Lock()
+	defer h.healthMu.Unlock()
+	return h.down
 }
 
 // NewHub returns a hub that streams to at most max clients at once; 0 means no limit.
@@ -126,6 +142,10 @@ func Handler(h *Hub, static fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /events", h.Events)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if reason := h.captureDown(); reason != "" {
+			http.Error(w, "capture down: "+reason, http.StatusServiceUnavailable)
+			return
+		}
 		w.Write([]byte("ok\n"))
 	})
 	files := http.FileServerFS(static)

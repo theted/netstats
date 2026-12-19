@@ -2,6 +2,7 @@
 package flows
 
 import (
+	"container/heap"
 	"math"
 	"net/netip"
 	"sort"
@@ -41,11 +42,70 @@ type Table struct {
 	mu    sync.Mutex
 	flows map[netip.Addr]*Flow
 	idle  time.Duration
+	max   int    // most flows kept; 0 means no limit
+	evict uint64 // flows dropped to stay under max
 }
+
+// DefaultMax is the flow cap used by main when none is configured.
+const DefaultMax = 10000
 
 // New returns a table that forgets a host once it has been quiet for idle.
 func New(idle time.Duration) *Table {
 	return &Table{flows: make(map[netip.Addr]*Flow), idle: idle}
+}
+
+// SetMax caps the table at n flows (0 removes the cap). Past the cap the least recently seen flows
+// are evicted, so a flood of spoofed sources cannot grow memory without bound.
+func (t *Table) SetMax(n int) {
+	t.mu.Lock()
+	t.max = n
+	t.mu.Unlock()
+}
+
+// Evictions reports how many flows were dropped because the table was full.
+func (t *Table) Evictions() uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.evict
+}
+
+// makeRoom drops the least recently seen tenth of the table (at least one flow). Evicting in batches
+// keeps a flood amortised, and a bounded max-heap picks the oldest k in O(n log k) with no full sort.
+func (t *Table) makeRoom() {
+	k := max(1, t.max/10)
+	h := &oldest{}
+	for ip, f := range t.flows {
+		switch {
+		case h.Len() < k:
+			heap.Push(h, evictee{ip, f.LastSeen})
+		case f.LastSeen.Before((*h)[0].seen):
+			(*h)[0] = evictee{ip, f.LastSeen}
+			heap.Fix(h, 0)
+		}
+	}
+	for _, e := range *h {
+		delete(t.flows, e.ip)
+		t.evict++
+	}
+}
+
+type evictee struct {
+	ip   netip.Addr
+	seen time.Time
+}
+
+// oldest is a max-heap on seen, so its root is the newest of the candidates and the first to be displaced.
+type oldest []evictee
+
+func (h oldest) Len() int           { return len(h) }
+func (h oldest) Less(i, j int) bool { return h[i].seen.After(h[j].seen) }
+func (h oldest) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *oldest) Push(x any)        { *h = append(*h, x.(evictee)) }
+func (h *oldest) Pop() any {
+	old := *h
+	e := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return e
 }
 
 // Add counts one packet. Packets to or from non-routable addresses are ignored.
@@ -58,6 +118,9 @@ func (t *Table) Add(p capture.Packet) {
 
 	f := t.flows[p.Remote]
 	if f == nil {
+		if t.max > 0 && len(t.flows) >= t.max {
+			t.makeRoom()
+		}
 		f = &Flow{Remote: p.Remote, FirstSeen: p.Time}
 		t.flows[p.Remote] = f
 	}
