@@ -10,8 +10,6 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
-
-	"netstats/internal/capture"
 )
 
 // Filter selects DNS queries and responses. Sniffing the "any" device sees both the upstream
@@ -123,16 +121,9 @@ func hostName(s string) bool {
 	return true
 }
 
-// Sniff feeds every DNS message read from src into n. It returns when src is closed.
-func Sniff(src *capture.Source, n *Names) error {
-	link := src.LinkType()
-	for {
-		data, ci, err := src.Read()
-		if err != nil {
-			return err
-		}
-		n.frame(data, link, ci.Timestamp)
-	}
+// Frames returns what takes the frames of a capture with the given link type.
+func (n *Names) Frames(link layers.LinkType) (func([]byte, gopacket.CaptureInfo), error) {
+	return func(data []byte, ci gopacket.CaptureInfo) { n.frame(data, link, ci.Timestamp) }, nil
 }
 
 // frame takes one captured frame and passes on the DNS message in it, if there is one.

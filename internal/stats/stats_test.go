@@ -55,7 +55,7 @@ func flow(addr string, proto capture.Proto, port uint16, up, down uint64) flows.
 func TestTally(t *testing.T) {
 	stockholm := geo.Location{Lat: 59.33, Lon: 18.07}
 	start := time.Unix(1000, 0)
-	tally := New(start, "", stockholm, places{})
+	tally := New(start, stockholm, places{})
 	tally.Record([]flows.Flow{
 		flow("203.0.113.1", capture.ProtoTCP, 443, 100, 5000),
 		flow("203.0.113.2", capture.ProtoTCP, 443, 100, 1000),
@@ -98,7 +98,7 @@ func TestTally(t *testing.T) {
 
 // With more countries than fit, the list holds the busiest by traffic and then by hosts.
 func TestTopCountriesByEitherRanking(t *testing.T) {
-	tally := New(time.Unix(1000, 0), "", geo.Location{}, places{})
+	tally := New(time.Unix(1000, 0), geo.Location{}, places{})
 	for i := range listed + 3 {
 		cc := string(rune('A'+i)) + "X"
 		tally.countries[cc] = &country{bytes: uint64(1000 - i), hosts: newSketch(countryPrecision)}
@@ -135,7 +135,7 @@ func TestParseBootTime(t *testing.T) {
 }
 
 func TestServicesStayBounded(t *testing.T) {
-	tally := New(time.Unix(0, 0), "", geo.Location{}, nowhere{})
+	tally := New(time.Unix(0, 0), geo.Location{}, nowhere{})
 	for port := 1; port <= 3*serviceLimit; port++ {
 		tally.Record([]flows.Flow{{Remote: netip.MustParseAddr("203.0.113.1"), Proto: capture.ProtoTCP, Port: uint16(port), TickDown: 1}})
 	}

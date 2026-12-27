@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"netstats/internal/capture"
 	"netstats/internal/flows"
 	"netstats/internal/geo"
 	"netstats/internal/names"
@@ -26,6 +27,8 @@ type snapshot struct {
 	Hosts     int        `json:"hosts"`            // every host with a flow, including those left off Flows
 	Public    bool       `json:"public,omitempty"` // addresses are withheld; the page is shown to strangers
 	Flows     []flowJSON `json:"flows"`
+	// How the capture is doing. In public mode it is left out unless the capture is down.
+	Capture *captureJSON `json:"capture,omitempty"`
 	// Running totals since the collector started. They change slowly, so they ride along only now
 	// and then.
 	Stats *stats.Report `json:"stats,omitempty"`
@@ -51,6 +54,30 @@ type flowJSON struct {
 	Up    float64 `json:"up"`            // bytes/s
 	Down  float64 `json:"down"`          // bytes/s
 	RTT   float64 `json:"rtt,omitempty"` // ms
+}
+
+type captureJSON struct {
+	Iface string `json:"iface,omitempty"`
+	From  string `json:"from,omitempty"`  // the interface it was on before
+	Moved int64  `json:"moved,omitempty"` // unix ms: when it moved from there
+	Down  string `json:"down,omitempty"`  // why nothing is being captured
+	Names string `json:"names,omitempty"` // why no host names are being learned
+}
+
+// captureNow tells the page how the two captures are doing. Strangers learn only whether traffic is
+// being captured, as from /healthz; interfaces and errors are the owner's business.
+func captureNow(traffic, hostNames capture.Status, public bool) *captureJSON {
+	if public {
+		if traffic.Down == "" {
+			return nil
+		}
+		return &captureJSON{Down: "not capturing"}
+	}
+	c := &captureJSON{Iface: traffic.Iface, From: traffic.From, Down: traffic.Down, Names: hostNames.Down}
+	if c.From != "" {
+		c.Moved = traffic.Moved.UnixMilli()
+	}
+	return c
 }
 
 // locator is what a snapshot needs of the geo database.

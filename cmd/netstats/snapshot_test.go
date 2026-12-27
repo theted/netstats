@@ -34,7 +34,7 @@ func TestPublicSnapshotWithholdsAddresses(t *testing.T) {
 	s := sources{db: berlin{}, names: names.New(nil), maxFlows: 300, public: true, idFor: hashedIDs()}
 	now := time.Unix(1000, 0)
 	first := s.snapshot(now, live())
-	tally := stats.New(now, "", s.home, s.db)
+	tally := stats.New(now, s.home, s.db)
 	tally.Record(live())
 	report := tally.Report()
 	first.Stats = &report
@@ -72,5 +72,26 @@ func TestLocalSnapshotKeepsAddresses(t *testing.T) {
 	}
 	if f := snap.Flows[0]; f.IP != addrs[0] || f.ID != addrs[0] {
 		t.Errorf("id %q ip %q, want both %s", f.ID, f.IP, addrs[0])
+	}
+}
+
+// Strangers learn that nothing is being captured, but not on what or why.
+func TestPublicSnapshotWithholdsTheCapture(t *testing.T) {
+	names := capture.Status{Iface: "any", Down: "host names: boom"}
+	traffic := capture.Status{Iface: "eth0", From: "wlan0", Moved: time.Unix(900, 0)}
+	if c := captureNow(traffic, names, true); c != nil {
+		t.Errorf("while all is well: %+v", c)
+	}
+	traffic.Down = "eth0: that device is not up"
+	msg, err := json.Marshal(captureNow(traffic, names, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(msg) != `{"down":"not capturing"}` {
+		t.Errorf("while it is down: %s", msg)
+	}
+	want := captureJSON{Iface: "eth0", From: "wlan0", Moved: 900_000, Down: traffic.Down, Names: names.Down}
+	if c := captureNow(traffic, names, false); *c != want {
+		t.Errorf("for the owner: %+v, want %+v", *c, want)
 	}
 }
