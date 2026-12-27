@@ -140,6 +140,10 @@ type Decoder struct {
 	udp  layers.UDP
 }
 
+// linkTypeRaw is what libpcap calls a link with no header of its own, such as a VPN's tun or
+// WireGuard interface. In a file the same thing is written as 101, which is layers.LinkTypeRaw.
+const linkTypeRaw layers.LinkType = 12
+
 // NewDecoder returns a decoder for frames of the given link type. isLocal decides which end of a
 // packet is this machine; a packet with neither end local is dropped.
 func NewDecoder(link layers.LinkType, isLocal func(netip.Addr) bool) (*Decoder, error) {
@@ -159,7 +163,7 @@ func NewDecoder(link layers.LinkType, isLocal func(netip.Addr) bool) (*Decoder, 
 		d.link = parser(layers.LayerTypeLinuxSLL)
 	case layers.LinkTypeLinuxSLL2:
 		d.link = parser(layers.LayerTypeLinuxSLL2)
-	case layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
+	case linkTypeRaw, layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
 		// chosen per packet from the IP version nibble
 	default:
 		return nil, fmt.Errorf("unsupported link type %v", link)
