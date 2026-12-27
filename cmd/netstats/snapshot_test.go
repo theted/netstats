@@ -50,7 +50,7 @@ func TestPublicSnapshotWithholdsAddresses(t *testing.T) {
 			t.Errorf("snapshot gives away %s: %s", a, msg)
 		}
 	}
-	if !bytes.Contains(msg, []byte(`"hosts":2`)) {
+	if report.Hosts != 2 {
 		t.Errorf("stats don't count the two hosts: %s", msg)
 	}
 	if !first.Public || len(first.Flows) != 2 || first.Flows[0].ID == first.Flows[1].ID {
