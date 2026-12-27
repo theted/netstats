@@ -32,7 +32,7 @@ dev: web/node_modules
 
 test:
 	go test ./internal/... ./cmd/...
-	cd web && npm run typecheck
+	cd web && npm run typecheck && npm test
 
 clean:
 	rm -rf bin web/dist

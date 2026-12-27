@@ -58,27 +58,50 @@ export interface Stats {
 
 export type Status = 'connecting' | 'live' | 'lost' | 'demo';
 
+/** The first wait before opening a refused stream again, and the longest. */
+const RETRY_FIRST = 1000;
+const RETRY_MOST = 30_000;
+/** EventSource.CLOSED: the browser will not reconnect this one. */
+const CLOSED = 2;
+
 /**
- * Follows the collector's event stream. EventSource reconnects by itself after a drop. The stream is
- * closed while the tab is hidden, so a forgotten tab doesn't keep downloading snapshots nobody sees.
+ * Follows the collector's event stream. EventSource reconnects by itself after a drop, but gives up
+ * for good when the server answers with an error, such as a proxy's 502 while the collector
+ * restarts or a 503 when it is full; then this opens a new one, waiting longer each time. The stream
+ * is closed while the tab is hidden, so a forgotten tab doesn't keep downloading snapshots nobody
+ * sees.
  */
 export function connect(onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) => void): () => void {
   let es: EventSource | null = null;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let wait = RETRY_FIRST;
   const open = () => {
     if (es) return;
     onStatus('connecting');
-    es = new EventSource('/events');
-    es.onmessage = (e) => {
+    const source = new EventSource('/events');
+    es = source;
+    source.onmessage = (e) => {
+      wait = RETRY_FIRST;
       onStatus('live');
       onSnapshot(JSON.parse(e.data) as Snapshot);
     };
-    es.onerror = () => onStatus('lost');
+    source.onerror = () => {
+      onStatus('lost');
+      if (es !== source || source.readyState !== CLOSED) return;
+      es = null;
+      retry = setTimeout(open, wait);
+      wait = Math.min(wait * 2, RETRY_MOST);
+    };
   };
   const close = () => {
+    clearTimeout(retry);
     es?.close();
     es = null;
   };
-  const onVisibility = () => (document.hidden ? close() : open());
+  const onVisibility = () => {
+    close();
+    if (!document.hidden) open();
+  };
   document.addEventListener('visibilitychange', onVisibility);
   if (!document.hidden) open();
   return () => {
