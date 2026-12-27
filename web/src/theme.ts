@@ -34,16 +34,16 @@ export const DOWN_COLOR = new THREE.Color(THEMES[DEFAULT_THEME].down);
  * A theme for any colour: it becomes the accent and, deepened, the download colour, with uploads
  * from the far side of the colour wheel so the two stay apart.
  */
-export function themeFrom(color: string): Theme {
+export const themeFrom = (color: string): Theme => {
   const hsl = { h: 0, s: 0, l: 0 };
   new THREE.Color(color).getHSL(hsl, THREE.SRGBColorSpace);
   const { h, s } = hsl;
   const shade = (turn: number, light: number) =>
     `#${new THREE.Color().setHSL((h + turn) % 1, s, light, THREE.SRGBColorSpace).getHexString()}`;
   return { accent: shade(0, Math.min(Math.max(hsl.l, 0.6), 0.8)), up: shade(0.5, 0.56), down: shade(0, 0.54) };
-}
+};
 
-export function setTheme(t: Theme) {
+export const setTheme = (t: Theme) => {
   ACCENT.set(t.accent);
   UP_COLOR.set(t.up);
   DOWN_COLOR.set(t.down);
@@ -51,4 +51,4 @@ export function setTheme(t: Theme) {
   css.setProperty('--accent', t.accent);
   css.setProperty('--up', t.up);
   css.setProperty('--down', t.down);
-}
+};

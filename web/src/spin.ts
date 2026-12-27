@@ -336,7 +336,7 @@ export class Spin {
  * A point in view back in the globe's own frame. The globe is turned by Euler(pitch, yaw, 0), which
  * is the pitch about X applied after the yaw about Y; this undoes both.
  */
-function toGlobe([x, y, z]: Vec3, yaw: number, pitch: number): Vec3 {
+const toGlobe = ([x, y, z]: Vec3, yaw: number, pitch: number): Vec3 => {
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
   const y1 = y * cp + z * sp;
@@ -344,14 +344,14 @@ function toGlobe([x, y, z]: Vec3, yaw: number, pitch: number): Vec3 {
   const cy = Math.cos(yaw);
   const sy = Math.sin(yaw);
   return [x * cy - z1 * sy, y1, x * sy + z1 * cy];
-}
+};
 
 /**
  * The yaw and pitch that turn point p of the globe to point q in view, nearest the given ones.
  * The yaw has to bring p's x to q's x, since the pitch leaves x alone; that leaves two choices,
  * and the pitch then follows from each. Null if no yaw can, which happens only near the poles.
  */
-function turnTo(p: Vec3, q: Vec3, yaw: number, pitch: number) {
+const turnTo = (p: Vec3, q: Vec3, yaw: number, pitch: number) => {
   const rho = Math.hypot(p[0], p[2]);
   if (rho < 1e-9 || Math.abs(q[0]) > rho) return null;
   const alpha = Math.atan2(p[2], p[0]);
@@ -372,13 +372,13 @@ function turnTo(p: Vec3, q: Vec3, yaw: number, pitch: number) {
     }
   }
   return best;
-}
+};
 
 /** An angle brought into (-π, π]. */
-function wrap(a: number) {
+const wrap = (a: number) => {
   return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-}
+};
 
-function clamp(v: number, lo: number, hi: number) {
+const clamp = (v: number, lo: number, hi: number) => {
   return Math.min(hi, Math.max(lo, v));
-}
+};

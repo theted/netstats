@@ -35,16 +35,16 @@ const SERVICE_NAMES: Record<string, string> = {
 const count = (n: number) => n.toLocaleString('en');
 
 /** A span of time in its two largest units: "3 d 4 h", "5 h 12 min", "40 s". */
-function formatSpan(ms: number) {
+const formatSpan = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   const [d, h, m] = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60];
   if (d) return `${d} d ${h} h`;
   if (h) return `${h} h ${m} min`;
   return m ? `${m} min` : `${s} s`;
-}
+};
 
 /** A section with bytes sent and received over a span of time: the total, and each way under it. */
-function totals(parent: HTMLElement, label: string) {
+const totals = (parent: HTMLElement, label: string) => {
   const section = el('section', '', parent);
   const head = el('div', 'label', section);
   const name = el('span', '', head, label);
@@ -63,7 +63,7 @@ function totals(parent: HTMLElement, label: string) {
       down.textContent = `↓ ${formatBytes(t.down)}`;
     },
   };
-}
+};
 
 interface Rank {
   name: string;
@@ -78,7 +78,7 @@ interface Rank {
  * Rows of a ranked list: a name, two value columns, and a bar under each row for its share of the
  * whole. The column ranked by is the bright one.
  */
-function ranks(list: HTMLElement, rows: Rank[], by: 0 | 1) {
+const ranks = (list: HTMLElement, rows: Rank[], by: 0 | 1) => {
   list.replaceChildren();
   for (const r of rows) {
     const li = el('li', '', list);
@@ -87,7 +87,7 @@ function ranks(list: HTMLElement, rows: Rank[], by: 0 | 1) {
     r.cells.forEach((text, i) => el('span', i === by ? 'value' : 'value dim', li, text));
     el('div', 'bar', li).style.setProperty('--share', String(Math.min(1, r.share)));
   }
-}
+};
 
 /**
  * The bars button in the top right corner and the panel it opens: running totals since the

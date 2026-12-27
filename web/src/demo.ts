@@ -58,7 +58,7 @@ const STATS_EVERY = 4;
  * A synthetic feed with the same shape as the collector's, so the globe can be developed and shown
  * without capture rights. Hosts come and go, and rates swell and fade.
  */
-export function demo(onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) => void): () => void {
+export const demo = (onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) => void): () => void => {
   onStatus('demo');
   const home = { lat: 59.33, lon: 18.07, city: 'Stockholm' };
   const flows: DemoFlow[] = [];
@@ -119,7 +119,7 @@ export function demo(onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) =>
     onSnapshot({ t, home, up, down, unlocated: 2, hosts: out.length + 2, flows: out, stats });
   }, TICK * 1000);
   return () => clearInterval(timer);
-}
+};
 
 /** Running totals of the made-up traffic, kept as the collector keeps its own. */
 class DemoTally {

@@ -425,16 +425,16 @@ export class Arcs {
 }
 
 /** Pulse rate grows with the log of throughput: about 1/s at 1.5 kB/s, 3/s at 150 kB/s. */
-function pulsesPerSecond(bytesPerSec: number) {
+const pulsesPerSecond = (bytesPerSec: number) => {
   return bytesPerSec < 150 ? 0 : Math.min(7, 1.1 * Math.log10(bytesPerSec / 150));
-}
+};
 
 /** Half-width of a pulse in CSS pixels. */
-function pulseSize(bytesPerSec: number) {
+const pulseSize = (bytesPerSec: number) => {
   return 1.7 + 0.4 * Math.log10(1 + bytesPerSec / 1000);
-}
+};
 
-function ribbonGeometry() {
+const ribbonGeometry = () => {
   const perSlot = (SEGMENTS + 1) * 2;
   const pos = new Float32Array(MAX_ARCS * perSlot * 3);
   const index = new Uint32Array(MAX_ARCS * SEGMENTS * 6);
@@ -459,8 +459,8 @@ function ribbonGeometry() {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
-}
+};
 
-function clamp(v: number, lo: number, hi: number) {
+const clamp = (v: number, lo: number, hi: number) => {
   return Math.min(hi, Math.max(lo, v));
-}
+};

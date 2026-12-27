@@ -37,13 +37,13 @@ const KEY = 'netstats:settings';
 
 const COG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 
-function trailText(seconds: number) {
+const trailText = (seconds: number) => {
   if (seconds === 0) return 'none';
   return seconds < 60 ? `${seconds} s` : `${seconds / 60} min`;
-}
+};
 
 /** Saved settings over the defaults, ignoring anything that isn't a valid value. */
-function load(): Settings {
+const load = (): Settings => {
   const s = { ...DEFAULTS };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -55,15 +55,15 @@ function load(): Settings {
     // no storage, or something unreadable in it: start from the defaults
   }
   return s;
-}
+};
 
-function save(s: Settings) {
+const save = (s: Settings) => {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     // no storage: the settings last as long as the page
   }
-}
+};
 
 /** The cog in the top right corner and the panel it opens. Settings are kept in this browser's localStorage. */
 export class Controls {
@@ -165,7 +165,7 @@ const PALEST = 0.8;
  * page draws it, unlike the browser's own picker, which can open off the edge of the screen. Arrow
  * keys move the mark too.
  */
-function colorField(parent: HTMLElement, onPick: (color: string) => void) {
+const colorField = (parent: HTMLElement, onPick: (color: string) => void) => {
   const field = el('div', 'field', parent);
   const mark = el('div', 'mark', field);
   field.tabIndex = 0;
@@ -214,8 +214,8 @@ function colorField(parent: HTMLElement, onPick: (color: string) => void) {
       field.setAttribute('aria-valuetext', color);
     },
   };
-}
+};
 
-function clamp(v: number, lo: number, hi: number) {
+const clamp = (v: number, lo: number, hi: number) => {
   return Math.min(hi, Math.max(lo, v));
-}
+};

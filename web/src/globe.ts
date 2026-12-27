@@ -123,7 +123,7 @@ const EARTH = {
  * twilight, faintly tinted with the accent. Solid, it writes depth and hides everything behind it.
  * Translucent, it writes none, and is drawn first so all the lines land on top of it.
  */
-function earth(translucent: boolean, sun: { value: THREE.Vector3 }, land: { value: THREE.Texture | null }) {
+const earth = (translucent: boolean, sun: { value: THREE.Vector3 }, land: { value: THREE.Texture | null }) => {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uRim: { value: ACCENT },
@@ -175,10 +175,10 @@ function earth(translucent: boolean, sun: { value: THREE.Vector3 }, land: { valu
   const body = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), material);
   body.renderOrder = -1;
   return body;
-}
+};
 
 /** A soft glow just outside the limb. */
-function halo() {
+const halo = () => {
   const material = new THREE.ShaderMaterial({
     // Its own far-side value, always 0: through a translucent globe the halo's back would wash the
     // whole disc. It only ever glows outside the limb.
@@ -212,9 +212,9 @@ function halo() {
     blending: THREE.AdditiveBlending,
   });
   return new THREE.Mesh(new THREE.SphereGeometry(1.14, 64, 48), material);
-}
+};
 
-function lineMaterial(opacity: number) {
+const lineMaterial = (opacity: number) => {
   return new THREE.ShaderMaterial({
     // Lines never show through the earth: far coastlines would read as this side's.
     uniforms: { uColor: { value: ACCENT }, uOpacity: { value: opacity }, uFarSide: { value: 0 } },
@@ -237,13 +237,13 @@ function lineMaterial(opacity: number) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-}
+};
 
 /**
  * Line strings in lon/lat as segments on the sphere. Long edges are split along the great circle,
  * so a straight run in the data bends with the surface instead of cutting under it.
  */
-function lines(strings: number[][][], radius: number, opacity: number) {
+const lines = (strings: number[][][], radius: number, opacity: number) => {
   const positions: number[] = [];
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
@@ -266,10 +266,10 @@ function lines(strings: number[][][], radius: number, opacity: number) {
   const segs = new THREE.LineSegments(g, lineMaterial(opacity));
   segs.renderOrder = 1;
   return segs;
-}
+};
 
 /** Parallels and meridians every 30°, very faint. */
-function graticule() {
+const graticule = () => {
   const strings: number[][][] = [];
   for (let lat = -60; lat <= 60; lat += 30) {
     const s: number[][] = [];
@@ -282,9 +282,9 @@ function graticule() {
     strings.push(s);
   }
   return lines(strings, 1.0008, 0.05);
-}
+};
 
-function slerpUnit(a: THREE.Vector3, b: THREE.Vector3, t: number, out: THREE.Vector3) {
+const slerpUnit = (a: THREE.Vector3, b: THREE.Vector3, t: number, out: THREE.Vector3) => {
   const omega = a.angleTo(b);
   if (omega < 1e-6) return out.copy(a);
   const s = Math.sin(omega);
@@ -292,4 +292,4 @@ function slerpUnit(a: THREE.Vector3, b: THREE.Vector3, t: number, out: THREE.Vec
     .copy(a)
     .multiplyScalar(Math.sin((1 - t) * omega) / s)
     .addScaledVector(b, Math.sin(t * omega) / s);
-}
+};

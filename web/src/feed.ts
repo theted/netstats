@@ -73,7 +73,7 @@ const CLOSED = 2;
  * is closed while the tab is hidden, so a forgotten tab doesn't keep downloading snapshots nobody
  * sees.
  */
-export function connect(onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) => void): () => void {
+export const connect = (onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) => void): () => void => {
   let es: EventSource | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let wait = RETRY_FIRST;
@@ -110,4 +110,4 @@ export function connect(onSnapshot: (s: Snapshot) => void, onStatus: (s: Status)
     document.removeEventListener('visibilitychange', onVisibility);
     close();
   };
-}
+};

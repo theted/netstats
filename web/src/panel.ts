@@ -5,7 +5,7 @@ import { el } from './dom.ts';
  * Escape or a click elsewhere, opening it closes any other, and it leaves the globe free to drag
  * while it's open.
  */
-export function cornerPanel(corner: HTMLElement, id: string, title: string, icon: string) {
+export const cornerPanel = (corner: HTMLElement, id: string, title: string, icon: string) => {
   const button = el('button', 'tool', corner);
   button.innerHTML = icon;
   button.title = title;
@@ -22,4 +22,4 @@ export function cornerPanel(corner: HTMLElement, id: string, title: string, icon
   close.setAttribute('popovertarget', id);
   close.setAttribute('popovertargetaction', 'hide');
   return { button, panel };
-}
+};

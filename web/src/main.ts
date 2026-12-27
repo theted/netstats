@@ -61,6 +61,12 @@ const geo = `${import.meta.env.BASE_URL}geo`;
 const land = globe.loadLand(`${geo}/countries-110m.json`, 2048).catch((e) => console.error('coastlines:', e));
 let fineLand = false;
 
+/** Where the globe rests: home turned to face us, tilted part of the way toward its latitude. */
+const restView = (home: { lat: number; lon: number }) => {
+  const f = facing(home.lon, home.lat);
+  return { yaw: f.yaw, pitch: THREE.MathUtils.clamp(f.pitch * 0.6, -0.5, 0.5) };
+};
+
 const hud = new Hud(side, stage, {
   light: (ids) => (arcs.picked = ids),
   turn: (to) => spin.lookAt(restView(to)),
@@ -69,16 +75,10 @@ const hud = new Hud(side, stage, {
 const corner = el('div', 'corner', stage);
 const stats = new StatsPanel(corner);
 
-/** Where the globe rests: home turned to face us, tilted part of the way toward its latitude. */
-function restView(home: { lat: number; lon: number }) {
-  const f = facing(home.lon, home.lat);
-  return { yaw: f.yaw, pitch: THREE.MathUtils.clamp(f.pitch * 0.6, -0.5, 0.5) };
-}
-
 let home: Snapshot['home'] | null = null;
 const spin = new Spin(renderer.domElement, FOV, { ...restView({ lat: 50, lon: 10 }), dist: 4 }, springs);
 
-function onSnapshot(s: Snapshot) {
+const onSnapshot = (s: Snapshot) => {
   if (!home) spin.jumpTo(restView(s.home));
   home = s.home;
   globe.setHome(s.home.lon, s.home.lat);
@@ -86,7 +86,7 @@ function onSnapshot(s: Snapshot) {
   arcs.sync(s);
   hud.snapshot(s);
   if (s.stats) stats.update(s.stats, s.t);
-}
+};
 
 const onStatus = (s: Status) => {
   hud.status(s);
@@ -103,7 +103,7 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 let glow = true;
 
-function apply(s: Settings) {
+const apply = (s: Settings) => {
   const still = reducedMotion();
   spin.still = arcs.still = globe.still = still;
   spin.autospin = s.autospin && !still;
@@ -112,7 +112,7 @@ function apply(s: Settings) {
   arcs.dots.points.visible = s.dots;
   glow = s.glow;
   setTheme(s.theme === 'custom' ? themeFrom(s.custom) : THEMES[s.theme]);
-}
+};
 const controls = new Controls(corner, apply);
 if (params.has('noglow')) controls.set({ glow: false }, false);
 apply(controls.settings);
@@ -120,7 +120,7 @@ apply(controls.settings);
 let width = 1;
 let height = 1;
 let pixelRatio = 1;
-function resize() {
+const resize = () => {
   width = stage.clientWidth;
   height = stage.clientHeight;
   pixelRatio = Math.min(devicePixelRatio, 2);
@@ -132,7 +132,7 @@ function resize() {
   camera.updateProjectionMatrix();
   const halfFov = THREE.MathUtils.degToRad(FOV / 2);
   spin.setFramedDistance(FRAME_RADIUS / Math.sin(halfFov) / Math.min(1, camera.aspect));
-}
+};
 new ResizeObserver(resize).observe(stage);
 resize();
 
@@ -153,14 +153,12 @@ addEventListener('keydown', (e) => {
 
 const start = performance.now();
 let last = start;
-function frame(now: number) {
+const frame = (now: number) => {
   render(Math.min((now - last) / 1000, 0.25), (now - start) / 1000);
   last = now;
   requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
-function render(dt: number, time: number) {
+};
+const render = (dt: number, time: number) => {
 
   spin.update(dt);
   globe.group.rotation.set(spin.pitch, spin.yaw, 0);
@@ -188,7 +186,9 @@ function render(dt: number, time: number) {
   globe.update(time, pixelRatio);
   if (glow) composer.render(dt);
   else renderer.render(scene, camera);
-}
+};
+
+requestAnimationFrame(frame);
 
 if (import.meta.env.DEV) {
   // Lets a hidden automation tab, where requestAnimationFrame never fires, be stepped by hand.
