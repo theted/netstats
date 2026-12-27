@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 )
 
@@ -82,5 +83,31 @@ func TestOnlyHostNamesAreKept(t *testing.T) {
 		if got := n.Lookup(target); got != "" {
 			t.Errorf("learned %q", got)
 		}
+	}
+}
+
+// The same exchange as frames off the wire.
+func TestLearnsFromFrames(t *testing.T) {
+	n := table()
+	send := func(from, to netip.AddrPort, m *layers.DNS) {
+		ip := &layers.IPv4{Version: 4, TTL: 64, Protocol: layers.IPProtocolUDP, SrcIP: from.Addr().AsSlice(), DstIP: to.Addr().AsSlice()}
+		udp := &layers.UDP{SrcPort: layers.UDPPort(from.Port()), DstPort: layers.UDPPort(to.Port())}
+		udp.SetNetworkLayerForChecksum(ip)
+		eth := &layers.Ethernet{SrcMAC: net.HardwareAddr{2, 0, 0, 0, 0, 1}, DstMAC: net.HardwareAddr{2, 0, 0, 0, 0, 2}, EthernetType: layers.EthernetTypeIPv4}
+		buf := gopacket.NewSerializeBuffer()
+		if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, eth, ip, udp, m); err != nil {
+			t.Fatal(err)
+		}
+		n.frame(buf.Bytes(), layers.LinkTypeEthernet, start)
+	}
+	query := msg(3, "example.com", false)
+	query.Questions[0].Type, query.Questions[0].Class = layers.DNSTypeA, layers.DNSClassIN
+	answer := msg(3, "example.com", true)
+	answer.Questions[0] = query.Questions[0]
+	answer.Answers[0].Name, answer.Answers[0].Class = []byte("example.com"), layers.DNSClassIN
+	send(client, resolver, query)
+	send(resolver, client, answer)
+	if got := n.Lookup(target); got != "example.com" {
+		t.Fatalf("Lookup = %q", got)
 	}
 }

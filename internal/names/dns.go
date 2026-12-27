@@ -131,20 +131,25 @@ func Sniff(src *capture.Source, n *Names) error {
 		if err != nil {
 			return err
 		}
-		pkt := gopacket.NewPacket(data, link, gopacket.DecodeOptions{Lazy: true, NoCopy: true})
-		msg, ok := pkt.Layer(layers.LayerTypeDNS).(*layers.DNS)
-		if !ok {
-			continue
-		}
-		udp, ok := pkt.Layer(layers.LayerTypeUDP).(*layers.UDP)
-		if !ok || pkt.NetworkLayer() == nil {
-			continue
-		}
-		from, to := pkt.NetworkLayer().NetworkFlow().Endpoints()
-		a, ok1 := netip.AddrFromSlice(from.Raw())
-		b, ok2 := netip.AddrFromSlice(to.Raw())
-		if ok1 && ok2 {
-			n.Message(netip.AddrPortFrom(a.Unmap(), uint16(udp.SrcPort)), netip.AddrPortFrom(b.Unmap(), uint16(udp.DstPort)), msg, ci.Timestamp)
-		}
+		n.frame(data, link, ci.Timestamp)
+	}
+}
+
+// frame takes one captured frame and passes on the DNS message in it, if there is one.
+func (n *Names) frame(data []byte, link gopacket.Decoder, at time.Time) {
+	pkt := gopacket.NewPacket(data, link, gopacket.DecodeOptions{Lazy: true, NoCopy: true})
+	msg, ok := pkt.Layer(layers.LayerTypeDNS).(*layers.DNS)
+	if !ok {
+		return
+	}
+	udp, ok := pkt.Layer(layers.LayerTypeUDP).(*layers.UDP)
+	if !ok || pkt.NetworkLayer() == nil {
+		return
+	}
+	from, to := pkt.NetworkLayer().NetworkFlow().Endpoints()
+	a, ok1 := netip.AddrFromSlice(from.Raw())
+	b, ok2 := netip.AddrFromSlice(to.Raw())
+	if ok1 && ok2 {
+		n.Message(netip.AddrPortFrom(a.Unmap(), uint16(udp.SrcPort)), netip.AddrPortFrom(b.Unmap(), uint16(udp.DstPort)), msg, at)
 	}
 }
