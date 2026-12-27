@@ -3,6 +3,7 @@
 package capture
 
 import (
+	"encoding/binary"
 	"fmt"
 	"net/netip"
 	"time"
@@ -154,16 +155,26 @@ func (d *Decoder) Decode(data []byte, ci gopacket.CaptureInfo) (Packet, bool) {
 	var pkt Packet
 	var src, dst netip.Addr
 	var sport, dport uint16
+	// What the IP header carries and where it starts, for when the parser stops short of it.
+	var next layers.IPProtocol
+	var rest []byte
+	fragment := false
 	for _, lt := range d.decoded {
 		switch lt {
 		case layers.LayerTypeIPv4:
 			src, _ = netip.AddrFromSlice(d.v4.SrcIP)
 			dst, _ = netip.AddrFromSlice(d.v4.DstIP)
 			pkt.Len = int(d.v4.Length)
+			next, rest = d.v4.Protocol, d.v4.Payload
+			fragment = d.v4.FragOffset != 0 // only the first fragment has the ports
 		case layers.LayerTypeIPv6:
 			src, _ = netip.AddrFromSlice(d.v6.SrcIP)
 			dst, _ = netip.AddrFromSlice(d.v6.DstIP)
 			pkt.Len = int(d.v6.Length) + 40
+			next, rest = d.v6.NextHeader, d.v6.Payload
+			if d.v6.HopByHop != nil {
+				next = d.v6.HopByHop.NextHeader
+			}
 		case layers.LayerTypeTCP:
 			pkt.Proto = ProtoTCP
 			sport, dport = uint16(d.tcp.SrcPort), uint16(d.tcp.DstPort)
@@ -172,6 +183,10 @@ func (d *Decoder) Decode(data []byte, ci gopacket.CaptureInfo) (Packet, bool) {
 			pkt.Proto = ProtoUDP
 			sport, dport = uint16(d.udp.SrcPort), uint16(d.udp.DstPort)
 		}
+	}
+	// The parser stops at IPv4 fragments and at IPv6 extension headers.
+	if pkt.Proto == ProtoOther && src.IsValid() {
+		pkt.Proto, sport, dport, pkt.SYN, pkt.ACK = transport(next, rest, fragment)
 	}
 	if !src.IsValid() || !dst.IsValid() {
 		return Packet{}, false
@@ -188,4 +203,50 @@ func (d *Decoder) Decode(data []byte, ci gopacket.CaptureInfo) (Packet, bool) {
 	}
 	pkt.Time = ci.Timestamp
 	return pkt, true
+}
+
+// transport walks any extension headers to the TCP or UDP header. A later fragment has a protocol
+// but no header, so no ports; whatever is cut off or unknown is simply left out.
+func transport(next layers.IPProtocol, b []byte, laterFragment bool) (proto Proto, sport, dport uint16, syn, ack bool) {
+	for {
+		size := 0
+		switch next {
+		case layers.IPProtocolIPv6HopByHop, layers.IPProtocolIPv6Routing, layers.IPProtocolIPv6Destination:
+			if len(b) < 2 {
+				return
+			}
+			size = (int(b[1]) + 1) * 8
+		case layers.IPProtocolAH:
+			if len(b) < 2 {
+				return
+			}
+			size = (int(b[1]) + 2) * 4
+		case layers.IPProtocolIPv6Fragment:
+			if len(b) < 8 {
+				return
+			}
+			size = 8
+			laterFragment = binary.BigEndian.Uint16(b[2:4])>>3 != 0
+		case layers.IPProtocolTCP, layers.IPProtocolUDP:
+			proto = ProtoUDP
+			if next == layers.IPProtocolTCP {
+				proto = ProtoTCP
+			}
+			if laterFragment || len(b) < 4 {
+				return
+			}
+			sport, dport = binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:])
+			if proto == ProtoTCP && len(b) >= 14 {
+				syn, ack = b[13]&0x02 != 0, b[13]&0x10 != 0
+			}
+			return
+		default:
+			return
+		}
+		if len(b) < size {
+			return
+		}
+		// Extension headers, fragments among them, begin with the type of what follows.
+		next, b = layers.IPProtocol(b[0]), b[size:]
+	}
 }
