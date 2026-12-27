@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"math"
 	"net/netip"
+	"strings"
 	"time"
 
 	"netstats/internal/flows"
@@ -22,6 +23,7 @@ type snapshot struct {
 	Up        float64    `json:"up"`   // bytes/s across all flows
 	Down      float64    `json:"down"` // bytes/s across all flows
 	Unlocated int        `json:"unlocated"`
+	Hosts     int        `json:"hosts"`            // every host with a flow, including those left off Flows
 	Public    bool       `json:"public,omitempty"` // addresses are withheld; the page is shown to strangers
 	Flows     []flowJSON `json:"flows"`
 	// Running totals since the collector started. They change slowly, so they ride along only now
@@ -82,11 +84,26 @@ func hashedIDs() func(netip.Addr) string {
 	}
 }
 
+// coarse places hosts no more finely than the city they are in, for the public page.
+type coarse struct{ locator }
+
+func (c coarse) Lookup(ip netip.Addr) (geo.Location, bool) { return coarsen(c.locator.Lookup(ip)) }
+
+// coarsen rounds a location to a tenth of a degree (about 11 km) and drops the district the database
+// sometimes adds after a city's name, as in "Stockholm (Södermalm)".
+func coarsen(loc geo.Location, ok bool) (geo.Location, bool) {
+	loc.Lat = math.Round(loc.Lat*10) / 10
+	loc.Lon = math.Round(loc.Lon*10) / 10
+	loc.City, _, _ = strings.Cut(loc.City, " (")
+	return loc, ok
+}
+
 func (s sources) snapshot(now time.Time, live []flows.Flow) snapshot {
 	snap := snapshot{
 		T:      now.UnixMilli(),
 		Home:   point{Lat: s.home.Lat, Lon: s.home.Lon, City: s.home.City},
 		Public: s.public,
+		Hosts:  len(live),
 		Flows:  make([]flowJSON, 0, min(len(live), s.maxFlows)),
 	}
 	for _, f := range live {

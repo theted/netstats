@@ -1,108 +1,218 @@
+import { Chart } from './chart.ts';
+import { countryName, el, formatRate } from './dom.ts';
 import type { Flow, Snapshot, Status } from './feed.ts';
+import { flowName, rank, type Grouping, type Row } from './rank.ts';
+import { arcWidth, LEGEND_RATES } from './scale.ts';
 
-const UNITS = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+/** Most rows the list shows. */
+const ROWS = 8;
+/** Below this total, in bytes a second, and for this long, the page says it is quiet. */
+const QUIET_RATE = 500;
+const QUIET_AFTER = 3000;
 
-/** Bytes, in the largest unit that keeps the number under a thousand. */
-export function formatBytes(b: number): string {
-  let v = b;
-  let u = 0;
-  while (v >= 1000 && u < UNITS.length - 1) {
-    v /= 1000;
-    u++;
-  }
-  return u === 0 ? `${Math.round(v)} B` : `${v.toFixed(v < 10 ? 1 : 0)} ${UNITS[u]}`;
-}
+const GROUPS: Record<Grouping, string> = { countries: 'Countries', networks: 'Networks', hosts: 'Hosts' };
 
-/** Bytes per second, as formatBytes puts them. */
-export const formatRate = (b: number) => `${formatBytes(b)}/s`;
-
-export function el(tag: string, className: string, parent: HTMLElement, text = '') {
-  const e = document.createElement(tag);
-  e.className = className;
-  e.textContent = text;
-  parent.appendChild(e);
-  return e;
-}
-
-function place(f: Flow) {
-  return [f.city, f.cc].filter(Boolean).join(', ') || 'unknown place';
-}
-
-/** The label a person would recognise: the DNS name if one was seen, else the address, else the place. */
-export function flowName(f: Flow) {
-  return f.host || f.ip || place(f);
+/** What the list asks of the globe: light these arcs, and turn to this place. */
+export interface Picks {
+  light(ids: ReadonlySet<string> | null): void;
+  turn(to: { lat: number; lon: number }): void;
 }
 
 /**
- * The text around the globe: live totals top left, the busiest hosts bottom left, help and
- * attribution bottom right, and a tooltip for the endpoint under the pointer. Everything is set with
- * textContent: host names come off the wire and are not to be trusted as markup.
+ * The words and figures beside and over the globe: the rates and their last two minutes, where the
+ * traffic is going, a key to the arcs, and a tooltip for the endpoint under the pointer. Everything
+ * is set with textContent: host names come off the wire and are not to be trusted as markup.
  */
 export class Hud {
-  private readonly dot: HTMLElement;
-  private readonly label: HTMLElement;
-  private readonly up: HTMLElement;
+  private readonly side: HTMLElement;
+  private readonly where: HTMLElement;
+  private readonly state: HTMLElement;
   private readonly down: HTMLElement;
+  private readonly up: HTMLElement;
+  private readonly chart: Chart;
   private readonly counts: HTMLElement;
-  private readonly top: HTMLElement;
-  private readonly tip: HTMLElement;
+  private readonly list: HTMLElement;
+  private readonly empty: HTMLElement;
   private readonly note: HTMLElement;
+  private readonly tip: HTMLElement;
+  private readonly idle: HTMLElement;
+  private readonly rows = new Map<string, { li: HTMLElement; button: HTMLElement; name: HTMLElement; rate: HTMLElement; bar: HTMLElement; row: Row }>();
+  private grouping: Grouping = 'countries';
+  /** The row pinned by a click, and the one under the pointer or focus. */
+  private pinned: string | null = null;
+  private pointed: string | null = null;
+  private status_: Status = 'connecting';
+  private last: Snapshot | null = null;
+  private drawnAt = -Infinity;
+  private quietSince = Infinity;
 
-  constructor(root: HTMLElement) {
-    const totals = el('div', 'hud totals', root);
-    const title = el('div', 'title', totals);
-    this.dot = el('span', 'dot', title);
-    this.label = el('span', '', title, 'NETSTATS');
-    const rates = el('div', 'rates', totals);
-    const upLine = el('div', 'up', rates);
-    el('span', 'arrow', upLine, '↑');
-    this.up = el('span', '', upLine, '—');
-    const downLine = el('div', 'down', rates);
-    el('span', 'arrow', downLine, '↓');
-    this.down = el('span', '', downLine, '—');
-    this.counts = el('div', 'counts', totals);
+  constructor(
+    side: HTMLElement,
+    stage: HTMLElement,
+    private readonly picks: Picks,
+  ) {
+    this.side = side;
+    const header = el('header', '', side);
+    el('h1', '', header, 'netstats');
+    this.where = el('p', 'where', header, 'Live network traffic on a globe');
+    this.state = el('p', 'state', header, 'Connecting to the collector');
+    this.state.setAttribute('role', 'status');
 
-    this.top = el('div', 'hud top', root);
+    const now = el('dl', 'now', side);
+    const figure = (name: 'down' | 'up', label: string) => {
+      const box = el('div', name, now);
+      el('dt', '', box, label);
+      return el('dd', '', box, '–');
+    };
+    this.down = figure('down', 'Download');
+    this.up = figure('up', 'Upload');
 
-    const help = el('div', 'hud help', root);
-    this.note = el('div', '', help, 'Live traffic of this web server · no IP addresses are shown or stored');
+    this.chart = new Chart(side);
+    this.counts = el('p', 'counts', side);
+
+    const where = el('section', 'going', side);
+    const head = el('div', 'going-head', where);
+    el('h2', '', head, 'Where it goes');
+    const tabs = el('div', 'tabs', head);
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Group the traffic by');
+    for (const [key, label] of Object.entries(GROUPS) as [Grouping, string][]) {
+      const tab = el('button', '', tabs, label);
+      tab.setAttribute('aria-pressed', String(key === this.grouping));
+      tab.addEventListener('click', () => {
+        this.grouping = key;
+        for (const b of tabs.children) b.setAttribute('aria-pressed', String(b === tab));
+        this.pinned = this.pointed = null;
+        this.picks.light(null);
+        this.drawList();
+      });
+    }
+    this.list = el('ol', '', where);
+    this.empty = el('p', 'empty', where, 'Waiting for the first packets.');
+
+    const footer = el('footer', '', side);
+    this.note = el('p', '', footer, 'Live traffic of this web server. No IP addresses are shown or stored.');
     this.note.hidden = true;
-    el('div', '', help, 'drag · scroll · h home · s stats · b glow');
-    const attribution = el('div', '', help);
-    const link = el('a', '', attribution, 'IP geolocation by DB-IP') as HTMLAnchorElement;
+    el('p', 'keys', footer, 'Drag to turn, scroll to zoom. H goes home, S opens stats, B toggles glow.');
+    const link = el('a', '', el('p', '', footer), 'IP geolocation by DB-IP') as HTMLAnchorElement;
     link.href = 'https://db-ip.com';
     link.target = '_blank';
     link.rel = 'noreferrer';
 
-    this.tip = el('div', 'hud tip', root);
+    key(stage);
+    this.idle = el('p', 'idle', stage);
+    this.tip = el('div', 'tip', stage);
+
+    // While the connection is down nothing arrives, but time still passes.
+    setInterval(() => {
+      if (this.status_ !== 'live' && this.status_ !== 'demo' && this.last) {
+        this.chart.advance(this.last.t + performance.now() - this.drawnAt);
+      }
+    }, 1000);
   }
 
-  status = (s: Status) => {
-    this.dot.className = `dot ${s === 'live' || s === 'demo' ? 'live' : s === 'lost' ? 'lost' : ''}`;
-    this.label.textContent = {
-      connecting: 'NETSTATS · CONNECTING',
-      live: 'NETSTATS',
-      lost: 'NETSTATS · DISCONNECTED',
-      demo: 'NETSTATS · DEMO DATA',
+  status(s: Status) {
+    this.status_ = s;
+    const live = s === 'live' || s === 'demo';
+    this.side.dataset.status = s;
+    const text = {
+      connecting: 'Connecting to the collector',
+      live: 'Live',
+      lost: 'Connection lost. Trying again.',
+      demo: 'Demo with made-up traffic',
     }[s];
-  };
+    if (this.state.textContent !== text) this.state.textContent = text;
+    if (!live) {
+      this.down.textContent = this.up.textContent = '–';
+      this.idle.textContent = s === 'lost' ? 'No word from the collector. Trying again.' : '';
+      this.quietSince = Infinity;
+    }
+  }
 
   snapshot(s: Snapshot) {
-    this.up.textContent = formatRate(s.up);
-    this.down.textContent = formatRate(s.down);
-    this.note.hidden = !s.public;
-    const hosts = s.flows.length + s.unlocated;
-    this.counts.textContent =
-      `${hosts} host${hosts === 1 ? '' : 's'}` + (s.unlocated ? ` · ${s.unlocated} not on the map` : '');
+    const at = performance.now();
+    if (s.up + s.down >= QUIET_RATE) this.quietSince = Infinity;
+    else this.quietSince = Math.min(this.quietSince, at);
+    this.idle.textContent = at - this.quietSince >= QUIET_AFTER ? 'All quiet. Nothing much is moving right now.' : '';
+    // The figures and the list change once a second: any faster and they can't be read.
+    if (at - this.drawnAt < 800 && this.down.textContent !== '–') return;
+    this.drawnAt = at;
+    this.last = s;
 
-    this.top.replaceChildren();
-    const busiest = [...s.flows].sort((a, b) => b.up + b.down - (a.up + a.down));
-    for (const f of busiest.slice(0, 6)) {
-      if (f.up + f.down < 1) break;
-      const row = el('div', '', this.top);
-      el('span', 'name', row, `${flowName(f)}${f.proc ? ` · ${f.proc}` : ''}`);
-      el('span', '', row, formatRate(f.up + f.down));
+    this.down.textContent = formatRate(s.down);
+    this.up.textContent = formatRate(s.up);
+    this.chart.push({ t: s.t, up: s.up, down: s.down });
+    this.note.hidden = !s.public;
+    const server = s.public ? 'A web server' : 'This machine';
+    this.where.textContent = s.home.city ? `${server} in ${s.home.city}, live` : `${server}, live`;
+    const hosts = s.hosts ?? s.flows.length + s.unlocated;
+    const countries = new Set(s.flows.map((f) => f.cc).filter(Boolean)).size;
+    this.counts.textContent = !hosts
+      ? 'Not talking to anyone just now.'
+      : `Talking to ${hosts} host${hosts === 1 ? '' : 's'} in ${countries} ${countries === 1 ? 'country' : 'countries'}` +
+      (s.unlocated ? `, ${s.unlocated} not on the map` : '');
+    this.drawList();
+  }
+
+  /** Brings the list up to date, keeping each row's element so focus and the pointer stay put. */
+  private drawList() {
+    if (!this.last) return;
+    const ranked = rank(this.last.flows, this.grouping, countryName).slice(0, ROWS);
+    const most = ranked.length ? ranked[0].up + ranked[0].down : 1;
+    this.empty.hidden = ranked.length > 0;
+    this.empty.textContent = 'No traffic on the map in the last few seconds.';
+    const seen = new Set(ranked.map((r) => r.key));
+    for (const [k, v] of this.rows) {
+      if (seen.has(k)) continue;
+      v.li.remove();
+      this.rows.delete(k);
     }
+    // Rows stay where they are while one is pointed at or has keyboard focus: moving it would pull
+    // it from under the pointer, and take its focus away.
+    const held = this.pointed !== null || this.list.querySelector(':focus-visible') !== null;
+    ranked.forEach((row, i) => {
+      const view = this.rows.get(row.key) ?? this.addRow(row);
+      view.row = row;
+      view.name.textContent = row.name;
+      view.rate.textContent = formatRate(row.up + row.down);
+      view.bar.style.setProperty('--share', String((row.up + row.down) / most));
+      view.bar.style.setProperty('--up-share', String(row.up / (row.up + row.down)));
+      view.button.title = `Download ${formatRate(row.down)}, upload ${formatRate(row.up)}, ${row.ids.length} host${row.ids.length === 1 ? '' : 's'}`;
+      view.button.setAttribute('aria-pressed', String(this.pinned === row.key));
+      if (!held && this.list.children[i] !== view.li) this.list.insertBefore(view.li, this.list.children[i] ?? null);
+    });
+    // A row that has left the list can't be left holding the globe.
+    if (this.pinned !== null && !seen.has(this.pinned)) this.pinned = null;
+    if (this.pointed !== null && !seen.has(this.pointed)) this.pointed = null;
+    this.light();
+  }
+
+  private addRow(row: Row) {
+    const li = el('li', '', this.list);
+    const button = el('button', '', li);
+    const view = { li, button, name: el('span', 'name', button), rate: el('span', 'rate', button), bar: el('span', 'bar', button), row };
+    el('i', '', view.bar);
+    this.rows.set(row.key, view);
+    const point = (on: boolean) => {
+      this.pointed = on ? view.row.key : null;
+      this.light();
+    };
+    button.addEventListener('pointerenter', () => point(true));
+    button.addEventListener('pointerleave', () => point(false));
+    button.addEventListener('focus', () => point(button.matches(':focus-visible')));
+    button.addEventListener('blur', () => point(false));
+    button.addEventListener('click', () => {
+      this.pinned = this.pinned === view.row.key ? null : view.row.key;
+      if (this.pinned !== null) this.picks.turn(view.row);
+      else this.pointed = null;
+      this.drawList();
+    });
+    return view;
+  }
+
+  private light() {
+    const view = this.rows.get((this.pointed ?? this.pinned) as string);
+    this.picks.light(view ? new Set(view.row.ids) : null);
   }
 
   hover(f: Flow | null, x = 0, y = 0) {
@@ -113,16 +223,33 @@ export class Hud {
     this.tip.replaceChildren();
     const name = flowName(f);
     el('div', 'head', this.tip, name);
-    const where = [f.host ? f.ip : '', place(f)].filter((s) => s && s !== name).join(' · ');
-    el('div', 'sub', this.tip, where);
-    const what = [f.proc, `${f.proto}/${f.port}`, f.rtt ? `${Math.round(f.rtt)} ms` : ''].filter(Boolean).join(' · ');
+    const place = [f.city, f.cc && countryName(f.cc)].filter(Boolean).join(', ');
+    el('div', 'sub', this.tip, [f.host ? f.ip : '', place].filter((s) => s && s !== name).join(' · '));
+    const what = [f.proc, `${f.proto}/${f.port}`, f.rtt ? `${Math.round(f.rtt)} ms away` : ''].filter(Boolean).join(' · ');
     el('div', 'sub', this.tip, what);
-    const rates = el('div', '', this.tip);
-    el('span', 'up', rates, `↑ ${formatRate(f.up)}`);
-    el('span', '', rates, '   ');
-    el('span', 'down', rates, `↓ ${formatRate(f.down)}`);
-    this.tip.style.left = `${x}px`;
-    this.tip.style.top = `${y}px`;
+    el('div', 'down', this.tip, `Download ${formatRate(f.down)}`);
+    el('div', 'up', this.tip, `Upload ${formatRate(f.up)}`);
     this.tip.classList.add('show');
+    // Kept inside the globe's box, on the other side of the pointer near its far edges.
+    const box = this.tip.parentElement!;
+    const left = x + 14 + this.tip.offsetWidth > box.clientWidth ? x - 14 - this.tip.offsetWidth : x + 14;
+    const top = y + 14 + this.tip.offsetHeight > box.clientHeight ? y - 14 - this.tip.offsetHeight : y + 14;
+    this.tip.style.left = `${Math.max(0, left)}px`;
+    this.tip.style.top = `${Math.max(0, top)}px`;
   }
 }
+
+/** The key to the globe: what an arc's width and colour say, and what the light means. */
+const key = (parent: HTMLElement) => {
+  const box = el('div', 'key', parent);
+  const widths = el('div', 'widths', box);
+  for (const rate of LEGEND_RATES) {
+    const item = el('span', '', widths);
+    el('i', '', item).style.height = `${arcWidth(rate)}px`;
+    el('span', '', item, formatRate(rate).replace('.0', ''));
+  }
+  const colours = el('div', 'colours', box);
+  el('span', 'down', colours, 'mostly download');
+  el('span', 'up', colours, 'mostly upload');
+  el('p', '', box, 'The lit side of the earth is in daylight now. Pulses take longer to reach farther hosts.');
+};

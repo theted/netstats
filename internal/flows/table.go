@@ -125,12 +125,15 @@ func (t *Table) Add(p capture.Packet) {
 		t.flows[p.Remote] = f
 	}
 	f.LastSeen = p.Time
-	f.Proto = p.Proto
-	f.LocalPort = p.LocalPort
-	if p.RemotePort != 0 && (p.LocalPort == 0 || p.RemotePort <= p.LocalPort) {
-		f.Port = p.RemotePort
-	} else {
-		f.Port = p.LocalPort
+	// A packet without ports (a ping, a later fragment) says nothing about the service, so it only
+	// names the protocol of a host that has no service yet.
+	switch {
+	case p.RemotePort != 0 && (p.LocalPort == 0 || p.RemotePort <= p.LocalPort):
+		f.Proto, f.Port, f.LocalPort = p.Proto, p.RemotePort, p.LocalPort
+	case p.LocalPort != 0:
+		f.Proto, f.Port, f.LocalPort = p.Proto, p.LocalPort, p.LocalPort
+	case f.Port == 0:
+		f.Proto = p.Proto
 	}
 
 	n := uint64(p.Len)

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { el } from './hud.ts';
+import { el } from './dom.ts';
+import { onMotionChange, reducedMotion } from './motion.ts';
 import { cornerPanel } from './panel.ts';
 import { DEFAULT_THEME, THEMES, type ThemeName } from './theme.ts';
 
@@ -36,13 +37,13 @@ const KEY = 'netstats:settings';
 
 const COG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 
-function trailText(seconds: number) {
+const trailText = (seconds: number) => {
   if (seconds === 0) return 'none';
   return seconds < 60 ? `${seconds} s` : `${seconds / 60} min`;
-}
+};
 
 /** Saved settings over the defaults, ignoring anything that isn't a valid value. */
-function load(): Settings {
+const load = (): Settings => {
   const s = { ...DEFAULTS };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -54,15 +55,15 @@ function load(): Settings {
     // no storage, or something unreadable in it: start from the defaults
   }
   return s;
-}
+};
 
-function save(s: Settings) {
+const save = (s: Settings) => {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     // no storage: the settings last as long as the page
   }
-}
+};
 
 /** The cog in the top right corner and the panel it opens. Settings are kept in this browser's localStorage. */
 export class Controls {
@@ -77,28 +78,31 @@ export class Controls {
     const { button, panel } = cornerPanel(corner, 'settings', 'Settings', COG);
     button.classList.add('cog');
 
-    this.check(panel, 'autospin', 'spin by itself');
-    this.check(panel, 'glow', 'glow');
-    this.check(panel, 'dots', 'keep a dot where hosts were');
-    this.check(panel, 'flight', 'flight paths instead of arcs');
+    this.check(panel, 'autospin', 'Spin by itself');
+    const still = el('div', 'note', panel, 'Your system asks for reduced motion, so the globe holds still.');
+    this.refresh.push(() => (still.hidden = !reducedMotion()));
+    onMotionChange(() => this.set({}, false));
+    this.check(panel, 'glow', 'Glow');
+    this.check(panel, 'dots', 'Keep a dot where hosts were');
+    this.check(panel, 'flight', 'Flight paths instead of arcs');
 
     const trail = el('label', 'slider', panel);
     const row = el('div', 'row', trail);
-    el('span', '', row, 'trail');
+    el('span', '', row, 'Trail');
     const value = el('span', 'value', row);
     const range = el('input', '', trail) as HTMLInputElement;
     range.type = 'range';
     range.min = '0';
     range.max = String(TRAILS.length - 1);
     range.addEventListener('input', () => this.set({ trail: TRAILS[Number(range.value)] }));
-    el('div', 'note', trail, 'how long an arc fades after its host leaves');
+    el('div', 'note', trail, 'How long an arc fades after its host leaves');
     this.refresh.push(() => {
       range.value = String(TRAILS.indexOf(this.settings.trail));
       value.textContent = trailText(this.settings.trail);
     });
 
     const colors = el('fieldset', 'colors', panel);
-    el('legend', '', colors, 'color');
+    el('legend', '', colors, 'Colour');
     const swatches = el('div', 'swatches', colors);
     for (const [name, theme] of Object.entries(THEMES)) {
       const swatch = el('label', 'swatch', swatches);
@@ -126,7 +130,7 @@ export class Controls {
       field.show(this.settings.theme === 'custom' ? this.settings.custom : null);
     });
 
-    const reset = el('button', 'reset', panel, 'defaults');
+    const reset = el('button', 'reset', panel, 'Restore defaults');
     reset.addEventListener('click', () => this.set({ ...DEFAULTS, custom: this.settings.custom }));
 
     for (const r of this.refresh) r();
@@ -161,7 +165,7 @@ const PALEST = 0.8;
  * page draws it, unlike the browser's own picker, which can open off the edge of the screen. Arrow
  * keys move the mark too.
  */
-function colorField(parent: HTMLElement, onPick: (color: string) => void) {
+const colorField = (parent: HTMLElement, onPick: (color: string) => void) => {
   const field = el('div', 'field', parent);
   const mark = el('div', 'mark', field);
   field.tabIndex = 0;
@@ -210,8 +214,8 @@ function colorField(parent: HTMLElement, onPick: (color: string) => void) {
       field.setAttribute('aria-valuetext', color);
     },
   };
-}
+};
 
-function clamp(v: number, lo: number, hi: number) {
+const clamp = (v: number, lo: number, hi: number) => {
   return Math.min(hi, Math.max(lo, v));
-}
+};

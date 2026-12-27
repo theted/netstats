@@ -31,7 +31,7 @@ func live() []flows.Flow {
 }
 
 func TestPublicSnapshotWithholdsAddresses(t *testing.T) {
-	s := sources{db: berlin{}, names: names.New(), maxFlows: 300, public: true, idFor: hashedIDs()}
+	s := sources{db: berlin{}, names: names.New(nil), maxFlows: 300, public: true, idFor: hashedIDs()}
 	now := time.Unix(1000, 0)
 	first := s.snapshot(now, live())
 	tally := stats.New(now, "", s.home, s.db)
@@ -50,7 +50,7 @@ func TestPublicSnapshotWithholdsAddresses(t *testing.T) {
 			t.Errorf("snapshot gives away %s: %s", a, msg)
 		}
 	}
-	if !bytes.Contains(msg, []byte(`"hosts":2`)) {
+	if report.Hosts != 2 {
 		t.Errorf("stats don't count the two hosts: %s", msg)
 	}
 	if !first.Public || len(first.Flows) != 2 || first.Flows[0].ID == first.Flows[1].ID {
@@ -65,7 +65,7 @@ func TestPublicSnapshotWithholdsAddresses(t *testing.T) {
 }
 
 func TestLocalSnapshotKeepsAddresses(t *testing.T) {
-	s := sources{db: berlin{}, names: names.New(), maxFlows: 1, idFor: addrID}
+	s := sources{db: berlin{}, names: names.New(nil), maxFlows: 1, idFor: addrID}
 	snap := s.snapshot(time.Unix(1000, 0), live())
 	if snap.Public || len(snap.Flows) != 1 {
 		t.Fatalf("want one flow (capped) in a local snapshot, got %+v", snap)

@@ -5,15 +5,13 @@ import { ARC_GLSL, flightPath } from './arc-shader.ts';
 import { Dots } from './dots.ts';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { Pulses } from './pulses.ts';
-import { ACCENT, ARC_COLOR } from './theme.ts';
+import { arcWidth } from './scale.ts';
+import { ACCENT, DOWN_COLOR, UP_COLOR } from './theme.ts';
 
-/**
- * How arcs look at rest: in ARC_COLOR, darker than the coastlines, thin, and faint enough that the
- * pulses riding them carry the eye. Hovering an arc lights it up in the full accent colour. Width
- * is the half-width of the line's soft core, in CSS pixels.
- */
-const ARC_WIDTH = 1.6;
-const ARC_OPACITY = 0.3;
+/** How solid an arc is at rest. Its colour says which way most of its traffic goes. */
+const ARC_OPACITY = 0.72;
+/** What is left of the other arcs while a row of the list picks some out. */
+const UNPICKED = 0.1;
 
 /** Arc slots. The collector sends at most 300 flows; the rest is room for arcs fading out. */
 export const MAX_ARCS = 512;
@@ -39,6 +37,10 @@ interface Arc {
   riseVel: number;
   age: number;
   activity: number;
+  width: number;
+  share: number;
+  /** 1, or less while other arcs are picked out. */
+  weight: number;
   fade: number;
   highlight: number;
   alive: boolean;
@@ -65,8 +67,12 @@ export class Arcs {
   trail = 0;
   /** Draw arcs as flight paths, low over the ground like a plane's route, rather than as bows. */
   flight = false;
+  /** The hosts picked out in the list: their arcs light up and the rest step back. */
+  picked: ReadonlySet<string> | null = null;
+  /** Motion is reduced: arcs appear whole and nothing travels along them. */
+  still = false;
 
-  private readonly data = new Float32Array(MAX_ARCS * 3 * 4);
+  private readonly data = new Float32Array(MAX_ARCS * 4 * 4);
   private readonly arcs = new Map<string, Arc>();
   private readonly free: number[] = [];
   private readonly cooling: { slot: number; until: number }[] = [];
@@ -78,7 +84,7 @@ export class Arcs {
   /** springs: a new arc's height overshoots and settles, rather than rising as the arc draws out. */
   constructor(private readonly springs: boolean) {
     for (let i = MAX_ARCS - 1; i >= 0; i--) this.free.push(i);
-    this.texture = new THREE.DataTexture(this.data, MAX_ARCS, 3, THREE.RGBAFormat, THREE.FloatType);
+    this.texture = new THREE.DataTexture(this.data, MAX_ARCS, 4, THREE.RGBAFormat, THREE.FloatType);
     this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter;
     this.texture.needsUpdate = true;
     this.pulses = new Pulses(this.texture);
@@ -88,9 +94,9 @@ export class Arcs {
       uniforms: {
         uArcs: { value: this.texture },
         uResolution: { value: new THREE.Vector2(1, 1) },
-        uWidth: { value: ARC_WIDTH },
-        uColor: { value: ARC_COLOR },
-        uHot: { value: ACCENT },
+        uPixelRatio: { value: 1 },
+        uUp: { value: UP_COLOR },
+        uDown: { value: DOWN_COLOR },
         uOpacity: { value: ARC_OPACITY },
         uFarSide: farSide,
         uFlight: flightPath,
@@ -100,8 +106,10 @@ export class Arcs {
         ${FAR_SIDE_GLSL}
         // position packs (slot, t, side) rather than a point: the shader makes the point.
         uniform vec2 uResolution;
-        uniform float uWidth;
+        uniform float uPixelRatio;
         varying float vSide;
+        varying float vHalf;
+        varying float vShare;
         varying float vAlpha;
         varying float vHighlight;
         varying float vShade;
@@ -122,7 +130,11 @@ export class Arcs {
           vec4 c2 = mvp * vec4(arcPoint(i, t2), 1.0);
           vec2 d = (c2.xy / c2.w - c.xy / c.w) * uResolution * sign(t2 - t);
           vec2 dir = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
-          c.xy += vec2(-dir.y, dir.x) * position.z * uWidth / uResolution * 2.0 * c.w;
+          vec4 style = arcStyle(i);
+          // Half the width, and a pixel to soften the edge in.
+          vHalf = (style.x * 0.5 + meta.z) * uPixelRatio + 1.0;
+          vShare = style.y;
+          c.xy += vec2(-dir.y, dir.x) * position.z * vHalf / uResolution * 2.0 * c.w;
           gl_Position = c;
           vSide = position.z;
           vAlpha = meta.y;
@@ -130,23 +142,25 @@ export class Arcs {
           vShade = farSideShade(p);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        uniform vec3 uHot;
+        uniform vec3 uUp;
+        uniform vec3 uDown;
         uniform float uOpacity;
+        varying float vHalf;
+        varying float vShare;
         varying float vSide;
         varying float vAlpha;
         varying float vHighlight;
         varying float vShade;
         void main() {
-          float edge = exp(-vSide * vSide * 3.0);
-          float a = edge * vAlpha * vShade * (uOpacity + 0.9 * vHighlight);
-          gl_FragColor = vec4(mix(uColor, uHot, vHighlight), a);
+          float edge = clamp((1.0 - abs(vSide)) * vHalf, 0.0, 1.0);
+          float a = edge * vAlpha * vShade * mix(uOpacity, 1.0, vHighlight);
+          gl_FragColor = vec4(mix(uDown, uUp, smoothstep(0.35, 0.65, vShare)), a);
+          #include <colorspace_fragment>
         }`,
       // The ribbon is built in screen space, so its winding depends on which way the arc runs.
       side: THREE.DoubleSide,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
     this.ribbons = new THREE.Mesh(ribbonGeometry(), this.ribbonMaterial);
     this.ribbons.frustumCulled = false;
@@ -181,6 +195,7 @@ export class Arcs {
           float a = exp(-r * r * 7.0) * vAlpha;
           if (a < 0.003) discard;
           gl_FragColor = vec4(uColor, a);
+          #include <colorspace_fragment>
         }`,
       transparent: true,
       depthWrite: false,
@@ -203,7 +218,7 @@ export class Arcs {
   }
 
   /** Takes the latest snapshot: new hosts get arcs, missing ones start to fade. */
-  sync(snap: Snapshot) {
+  sync(snap: Pick<Snapshot, 'flows'>) {
     const seen = new Set<string>();
     for (const flow of snap.flows) {
       seen.add(flow.id);
@@ -226,6 +241,9 @@ export class Arcs {
         riseVel: 0,
         age: 0,
         activity: 0,
+        width: arcWidth(flow.up + flow.down),
+        share: flow.up / Math.max(1, flow.up + flow.down),
+        weight: 1,
         fade: 0,
         highlight: 0,
         alive: true,
@@ -250,9 +268,9 @@ export class Arcs {
     const ease = (tau: number) => 1 - Math.exp(-dt / tau);
     flightPath.value += ((this.flight ? 1 : 0) - flightPath.value) * ease(FLIGHT_TAU);
     for (const [id, arc] of this.arcs) {
-      arc.age += dt;
+      arc.age += this.still ? GROW_TIME + dt : dt;
       const grown = 1 - (1 - Math.min(1, arc.age / GROW_TIME)) ** 3;
-      if (this.springs) {
+      if (this.springs && !this.still) {
         // Semi-implicit Euler is only stable in small steps, and a throttled tab hands us big ones.
         const steps = Math.ceil(dt * 120);
         for (let i = 0; i < steps; i++) {
@@ -270,7 +288,11 @@ export class Arcs {
       if (!arc.alive) arc.gone += dt;
       const fade = arc.alive ? 1 : Math.max(0, 1 - arc.gone / Math.max(this.trail, 1e-3));
       arc.fade += (fade - arc.fade) * ease(arc.alive ? 0.25 : 0.6);
-      arc.highlight += ((this.hovered === id ? 1 : 0) - arc.highlight) * ease(0.12);
+      const lit = this.hovered === id || (this.picked?.has(id) ?? false);
+      arc.highlight += ((lit ? 1 : 0) - arc.highlight) * ease(0.12);
+      arc.weight += ((this.picked && !lit ? UNPICKED : 1) - arc.weight) * ease(0.12);
+      arc.width += (arcWidth(rate) - arc.width) * ease(0.5);
+      if (rate >= 1) arc.share += (arc.flow.up / rate - arc.share) * ease(0.5);
 
       if (!arc.alive && arc.fade < 0.01) {
         this.arcs.delete(id);
@@ -280,13 +302,14 @@ export class Arcs {
         continue;
       }
 
-      if (arc.alive && arc.age >= GROW_TIME) this.emit(arc, dt, time);
+      if (!this.still && arc.alive && arc.age >= GROW_TIME) this.emit(arc, dt, time);
       this.write(arc.slot, arc, grown);
     }
     this.texture.needsUpdate = true;
 
     this.ribbonMaterial.uniforms.uResolution.value.set(width * pixelRatio, height * pixelRatio);
-    this.ribbonMaterial.uniforms.uWidth.value = ARC_WIDTH * pixelRatio;
+    this.ribbonMaterial.uniforms.uPixelRatio.value = pixelRatio;
+    this.pulses.mesh.visible = !this.still;
     this.endMaterial.uniforms.uPixelRatio.value = pixelRatio;
     this.pulses.update(time, width, height, pixelRatio);
     this.dots.update(pixelRatio);
@@ -393,23 +416,25 @@ export class Arcs {
     d[row(1) + 2] = arc.end.z;
     d[row(1) + 3] = arc.omega;
     d[row(2)] = grown;
-    d[row(2) + 1] = arc.fade * (0.3 + 0.7 * arc.activity);
+    d[row(2) + 1] = arc.fade * arc.weight * (0.45 + 0.55 * arc.activity);
     d[row(2) + 2] = arc.highlight;
     d[row(2) + 3] = arc.activity;
+    d[row(3)] = arc.width;
+    d[row(3) + 1] = arc.share;
   }
 }
 
 /** Pulse rate grows with the log of throughput: about 1/s at 1.5 kB/s, 3/s at 150 kB/s. */
-function pulsesPerSecond(bytesPerSec: number) {
+const pulsesPerSecond = (bytesPerSec: number) => {
   return bytesPerSec < 150 ? 0 : Math.min(7, 1.1 * Math.log10(bytesPerSec / 150));
-}
+};
 
 /** Half-width of a pulse in CSS pixels. */
-function pulseSize(bytesPerSec: number) {
+const pulseSize = (bytesPerSec: number) => {
   return 1.7 + 0.4 * Math.log10(1 + bytesPerSec / 1000);
-}
+};
 
-function ribbonGeometry() {
+const ribbonGeometry = () => {
   const perSlot = (SEGMENTS + 1) * 2;
   const pos = new Float32Array(MAX_ARCS * perSlot * 3);
   const index = new Uint32Array(MAX_ARCS * SEGMENTS * 6);
@@ -434,8 +459,8 @@ function ribbonGeometry() {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
-}
+};
 
-function clamp(v: number, lo: number, hi: number) {
+const clamp = (v: number, lo: number, hi: number) => {
   return Math.min(hi, Math.max(lo, v));
-}
+};

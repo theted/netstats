@@ -1,5 +1,5 @@
 import type { Stats } from './feed.ts';
-import { el, formatBytes, formatRate } from './hud.ts';
+import { countryName, el, formatBytes, formatRate } from './dom.ts';
 import { cornerPanel } from './panel.ts';
 
 const BARS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V6M17 16V9"/></svg>`;
@@ -32,29 +32,19 @@ const SERVICE_NAMES: Record<string, string> = {
   'udp/27015': 'steam',
 };
 
-const regions = new Intl.DisplayNames(['en'], { type: 'region' });
-
-function countryName(cc: string) {
-  try {
-    return regions.of(cc) ?? cc;
-  } catch {
-    return cc; // not a code Intl knows the shape of
-  }
-}
-
 const count = (n: number) => n.toLocaleString('en');
 
 /** A span of time in its two largest units: "3 d 4 h", "5 h 12 min", "40 s". */
-function formatSpan(ms: number) {
+const formatSpan = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   const [d, h, m] = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60];
   if (d) return `${d} d ${h} h`;
   if (h) return `${h} h ${m} min`;
   return m ? `${m} min` : `${s} s`;
-}
+};
 
 /** A section with bytes sent and received over a span of time: the total, and each way under it. */
-function totals(parent: HTMLElement, label: string) {
+const totals = (parent: HTMLElement, label: string) => {
   const section = el('section', '', parent);
   const head = el('div', 'label', section);
   const name = el('span', '', head, label);
@@ -73,7 +63,7 @@ function totals(parent: HTMLElement, label: string) {
       down.textContent = `↓ ${formatBytes(t.down)}`;
     },
   };
-}
+};
 
 interface Rank {
   name: string;
@@ -88,7 +78,7 @@ interface Rank {
  * Rows of a ranked list: a name, two value columns, and a bar under each row for its share of the
  * whole. The column ranked by is the bright one.
  */
-function ranks(list: HTMLElement, rows: Rank[], by: 0 | 1) {
+const ranks = (list: HTMLElement, rows: Rank[], by: 0 | 1) => {
   list.replaceChildren();
   for (const r of rows) {
     const li = el('li', '', list);
@@ -97,7 +87,7 @@ function ranks(list: HTMLElement, rows: Rank[], by: 0 | 1) {
     r.cells.forEach((text, i) => el('span', i === by ? 'value' : 'value dim', li, text));
     el('div', 'bar', li).style.setProperty('--share', String(Math.min(1, r.share)));
   }
-}
+};
 
 /**
  * The bars button in the top right corner and the panel it opens: running totals since the
@@ -129,26 +119,26 @@ export class StatsPanel {
     this.body = el('div', '', this.panel);
     this.body.hidden = true;
 
-    this.start = totals(this.body, 'since start');
+    this.start = totals(this.body, 'Since the collector started');
     this.start.name.title = 'since the collector started: traffic with internet hosts';
     const facts = el('dl', '', this.start.section);
     const fact = (term: string) => {
       el('dt', '', facts, term);
       return el('dd', '', facts);
     };
-    this.peak = fact('peak');
-    this.hosts = fact('hosts');
+    this.peak = fact('Peak');
+    this.hosts = fact('Hosts');
     this.hosts.title = 'distinct remote hosts, estimated';
-    this.countryCount = fact('countries');
-    this.farthest = fact('farthest');
+    this.countryCount = fact('Countries');
+    this.farthest = fact('Farthest');
     this.farthestPlace = el('dd', 'place', facts);
 
-    this.boot = totals(this.body, 'since boot');
+    this.boot = totals(this.body, 'Since the machine booted');
     this.bootNote = el('div', 'note', this.boot.section);
 
     const countries = el('section', '', this.body);
     const head = el('div', 'label ranked', countries);
-    el('span', '', head, 'countries');
+    el('span', '', head, 'Countries');
     for (const [i, text] of ['hosts', 'traffic'].entries()) {
       const sort = el('button', 'sort', head, text) as HTMLButtonElement;
       sort.title = `rank by ${text}`;
@@ -161,7 +151,7 @@ export class StatsPanel {
     this.countries = el('ol', 'ranks', countries);
 
     const services = el('section', '', this.body);
-    el('div', 'label', services, 'services');
+    el('div', 'label', services, 'Services');
     this.services = el('ol', 'ranks', services);
   }
 

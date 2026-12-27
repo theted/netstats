@@ -5,7 +5,18 @@ the bytes going to and from each remote host, and places each host on the map wi
 database. It streams a snapshot to the browser over Server-Sent Events, and a three.js page draws
 one arc per host, with pulses for the traffic.
 
-![The globe in public mode: arcs and pulses running from Stockholm to hosts around the world, the live rates and busiest places on the left, and the stats panel open on the right](docs/screenshot.webp)
+![The page in public mode: on the left the download and upload rates, their last two minutes and the busiest countries; on the right a globe lit by the sun as it stands now, with arcs from Stockholm to hosts around the world](docs/screenshot.webp)
+
+## Reading the page
+
+- An arc's **width** grows with the log of its host's traffic, and its **colour** says which way most
+  of it goes. Pulses take longer to reach hosts with a longer round trip.
+- The **lit side** of the earth is in daylight now.
+- The list sums the traffic by **country**, **network** (the domain a host name belongs to) or
+  **host**. Point at a row to light its arcs; click it to turn the globe there.
+- The chart shows the last two minutes: downloads above the line, uploads below, on one scale. A gap
+  means nothing was measured, as while the tab was hidden or the connection was down.
+- With the system set to reduce motion, the globe holds still and no pulses run.
 
 It runs in two ways:
 
@@ -39,10 +50,11 @@ and `?demo` shows made-up traffic without a collector.
 | `-tick` | how often to send a snapshot (default `250ms`) |
 | `-max-flows` | most hosts per snapshot (default 300) |
 | `-max-viewers` | most browsers streaming at once (default: no limit) |
+| `-max-viewers-per-client` | with `-public`, most streams one client address may hold (default 8) |
 
-URL switches: `?demo`, `?springs` (springy controls), `?solid` (opaque globe), `?noglow`.
+URL switches: `?demo`, `?springs` (springy controls), `?solid` (hides the arcs behind the globe), `?noglow`.
 
-The cog opens the settings, kept in the browser: among them the colour (cyan by default) and
+The cog opens the settings, kept in the browser: among them the colours and
 **flight paths**, which fly each arc low along the shortest route, climbing out and coming down
 like a plane, instead of bowing up off the globe. The bars beside it, or `s`, open the **stats**:
 
@@ -57,19 +69,31 @@ like a plane, instead of bowing up off the globe. The bars beside it, or `s`, op
 
 - **No addresses.** Each host is identified by a keyed hash under a key that exists only in the
   running process. An id can't be turned back into an address, or linked to the same host after a
-  restart. Places are city-level estimates.
+  restart.
+- **Cities, no finer.** Coordinates are rounded to a tenth of a degree and district names dropped.
 - **Nothing is stored.** Snapshots live in memory for one tick. The stats' running totals are
   sums per country and per service, and distinct hosts are counted with HyperLogLog sketches,
   which keep no addresses.
 - **No process names.**
 - **Host names stay.** They come from the server's own DNS lookups, so they name what the server
-  connects out to, never who connects in.
+  connects out to, never who connects in. A DNS answer counts only if it matches a question this
+  machine asked.
 
 Each open tab costs the server bandwidth, so the stream is kept small:
 - it is gzipped, which makes it about 8–10× smaller, since consecutive snapshots are nearly
   identical;
 - the page closes it while its tab is hidden;
-- `-tick 1s` and `-max-viewers` bound the rest.
+- `-tick 1s`, `-max-viewers` and `-max-viewers-per-client` bound the rest, and a viewer that stops
+  reading is dropped.
+
+Outside public mode the page shows addresses and processes, so it answers only to an IP address,
+`localhost` or this machine's own name.
+
+## Tests
+
+```bash
+make test   # go test, then the web typecheck and unit tests
+```
 
 ## Docker
 
