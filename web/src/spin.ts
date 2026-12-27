@@ -87,6 +87,8 @@ export class Spin {
   dist: number;
   /** Whether the globe turns by itself when left alone. Switching it eases the spin in or out. */
   autospin = true;
+  /** Motion is reduced: a turn to a new view is made at once. */
+  still = false;
 
   private yawVel = 0;
   private pitchVel = 0;
@@ -135,7 +137,9 @@ export class Spin {
     const toPitch = clamp(view.pitch, -PITCH_SOFT, PITCH_SOFT);
     this.targetYawVel = this.idleSpin;
     this.anchor = null;
-    if (this.springs) {
+    if (this.still) {
+      this.jumpTo({ yaw: toYaw, pitch: toPitch });
+    } else if (this.springs) {
       this.targetYaw = toYaw;
       this.restPitch = this.targetPitch = toPitch;
     } else {

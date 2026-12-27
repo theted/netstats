@@ -12,11 +12,13 @@ const CLIMB = 0.07;
  *   row 0: start (home) xyz, how far the arc has risen (1 at rest; springs overshoot it)
  *   row 1: end xyz, angle between the ends
  *   row 2: drawn fraction (0–1), opacity, highlight, activity
+ *   row 3: width in CSS pixels, share of the traffic that is upload (0–1)
  */
 export const ARC_GLSL = /* glsl */ `
   uniform sampler2D uArcs;
   uniform float uFlight;
   vec4 arcMeta(int i) { return texelFetch(uArcs, ivec2(i, 2), 0); }
+  vec4 arcStyle(int i) { return texelFetch(uArcs, ivec2(i, 3), 0); }
   // Height above the ground at t along an arc spanning angle w. A bow peaks halfway: low between
   // neighbours, tall to the far side. A flight path climbs, holds its cruising height, and comes
   // down at the end, cruising a little higher on a longer route.

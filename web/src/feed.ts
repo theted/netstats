@@ -24,6 +24,8 @@ export interface Snapshot {
   up: number;
   down: number;
   unlocated: number;
+  /** Every host with a flow, including those left off `flows`. */
+  hosts?: number;
   /** The page is shown to strangers, so addresses are withheld. */
   public?: boolean;
   flows: Flow[];

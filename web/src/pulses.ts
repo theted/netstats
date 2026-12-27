@@ -121,7 +121,9 @@ export class Pulses {
           float toward = clamp(vAlong / max(vLength, 1.0), 0.0, 1.0);
           float a = core * mix(0.08, 1.0, toward * toward) * vAlpha;
           if (a < 0.003) discard;
-          gl_FragColor = vec4(vUp > 0.0 ? uUp : uDown, a);
+          // Paler than the arc it rides, or it would not show on it.
+          gl_FragColor = vec4(mix(vUp > 0.0 ? uUp : uDown, vec3(1.0), 0.3), a);
+          #include <colorspace_fragment>
         }`,
       side: THREE.DoubleSide,
       transparent: true,

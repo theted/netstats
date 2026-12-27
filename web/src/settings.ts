@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { el } from './hud.ts';
+import { el } from './dom.ts';
+import { onMotionChange, reducedMotion } from './motion.ts';
 import { cornerPanel } from './panel.ts';
 import { DEFAULT_THEME, THEMES, type ThemeName } from './theme.ts';
 
@@ -77,28 +78,31 @@ export class Controls {
     const { button, panel } = cornerPanel(corner, 'settings', 'Settings', COG);
     button.classList.add('cog');
 
-    this.check(panel, 'autospin', 'spin by itself');
-    this.check(panel, 'glow', 'glow');
-    this.check(panel, 'dots', 'keep a dot where hosts were');
-    this.check(panel, 'flight', 'flight paths instead of arcs');
+    this.check(panel, 'autospin', 'Spin by itself');
+    const still = el('div', 'note', panel, 'Your system asks for reduced motion, so the globe holds still.');
+    this.refresh.push(() => (still.hidden = !reducedMotion()));
+    onMotionChange(() => this.set({}, false));
+    this.check(panel, 'glow', 'Glow');
+    this.check(panel, 'dots', 'Keep a dot where hosts were');
+    this.check(panel, 'flight', 'Flight paths instead of arcs');
 
     const trail = el('label', 'slider', panel);
     const row = el('div', 'row', trail);
-    el('span', '', row, 'trail');
+    el('span', '', row, 'Trail');
     const value = el('span', 'value', row);
     const range = el('input', '', trail) as HTMLInputElement;
     range.type = 'range';
     range.min = '0';
     range.max = String(TRAILS.length - 1);
     range.addEventListener('input', () => this.set({ trail: TRAILS[Number(range.value)] }));
-    el('div', 'note', trail, 'how long an arc fades after its host leaves');
+    el('div', 'note', trail, 'How long an arc fades after its host leaves');
     this.refresh.push(() => {
       range.value = String(TRAILS.indexOf(this.settings.trail));
       value.textContent = trailText(this.settings.trail);
     });
 
     const colors = el('fieldset', 'colors', panel);
-    el('legend', '', colors, 'color');
+    el('legend', '', colors, 'Colour');
     const swatches = el('div', 'swatches', colors);
     for (const [name, theme] of Object.entries(THEMES)) {
       const swatch = el('label', 'swatch', swatches);
@@ -126,7 +130,7 @@ export class Controls {
       field.show(this.settings.theme === 'custom' ? this.settings.custom : null);
     });
 
-    const reset = el('button', 'reset', panel, 'defaults');
+    const reset = el('button', 'reset', panel, 'Restore defaults');
     reset.addEventListener('click', () => this.set({ ...DEFAULTS, custom: this.settings.custom }));
 
     for (const r of this.refresh) r();

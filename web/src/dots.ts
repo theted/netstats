@@ -45,6 +45,7 @@ export class Dots {
           float a = exp(-r * r * 7.0) * 0.8 * vShade;
           if (a < 0.003) discard;
           gl_FragColor = vec4(uColor, a);
+          #include <colorspace_fragment>
         }`,
       transparent: true,
       depthWrite: false,

@@ -1,27 +1,34 @@
 import * as THREE from 'three';
 import { mesh } from 'topojson-client';
-import type { Topology, GeometryCollection } from 'topojson-specification';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { lonLatToVec3 } from './geo.ts';
+import { landTexture, type World } from './land.ts';
+import { subsolar } from './sun.ts';
 import { ACCENT } from './theme.ts';
 
 /**
- * The globe itself: a near-black sphere with a fresnel rim in the accent colour and a faint halo,
- * coastlines, hairline borders, a sparse graticule and a beacon at home. Everything is drawn in the
- * group's frame, so rotating the group turns all of it, arcs included.
+ * The globe itself: an earth lit by the sun as it stands now, so one side is in daylight and the
+ * other in night, with coastlines, borders, a sparse graticule, a thin atmosphere and a beacon at
+ * home. Everything is drawn in the group's frame, so rotating the group turns all of it, arcs
+ * included.
  *
- * A solid globe hides its far side with the depth buffer. A translucent one writes no depth, and
- * every material instead dims what lies behind it (see far-side.ts).
+ * A solid globe hides the arcs behind it with the depth buffer. A translucent one writes no depth,
+ * and arcs and pulses instead dim where the globe is in the way (see far-side.ts).
  */
 export class Globe {
   readonly group = new THREE.Group();
   private readonly home = new THREE.Vector3(0, 0, 1);
   private readonly beacon: THREE.Points;
   private readonly beaconMaterial: THREE.ShaderMaterial;
+  private readonly sun = { value: new THREE.Vector3(1, 0, 0) };
+  private readonly landMap: { value: THREE.Texture | null } = { value: null };
   private land: THREE.LineSegments[] = [];
+  private sunAt = -Infinity;
+  /** Motion is reduced: home's ring holds still. */
+  still = false;
 
   constructor(translucent: boolean) {
-    this.group.add(sphere(translucent), halo(), graticule());
+    this.group.add(earth(translucent, this.sun, this.landMap), halo(), graticule());
 
     this.beaconMaterial = new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uColor: { value: ACCENT }, uPixelRatio: { value: 1 }, uFarSide: farSide },
@@ -47,6 +54,7 @@ export class Globe {
           float a = (core * 1.4 + ring * 0.7) * vShade;
           if (a < 0.003) discard;
           gl_FragColor = vec4(uColor, a);
+          #include <colorspace_fragment>
         }`,
       transparent: true,
       depthWrite: false,
@@ -55,15 +63,20 @@ export class Globe {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 1], 3));
     this.beacon = new THREE.Points(g, this.beaconMaterial);
     this.beacon.renderOrder = 3;
+    this.beacon.visible = false; // until it is known where home is
     this.group.add(this.beacon);
   }
 
   /**
-   * Loads coastlines and borders, in place of any loaded before. The globe is usable before they
-   * arrive.
+   * Loads continents, coastlines and borders, in place of any loaded before, painting the
+   * continents on a map textureWidth wide. The globe is usable before they arrive.
    */
-  async loadLand(url: string) {
-    const topo = (await (await fetch(url)).json()) as Topology<{ countries: GeometryCollection; land: GeometryCollection }>;
+  async loadLand(url: string, textureWidth: number) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    const topo = (await response.json()) as World;
+    this.landMap.value?.dispose();
+    this.landMap.value = landTexture(topo, textureWidth);
     const coast = mesh(topo, topo.objects.land);
     const borders = mesh(topo, topo.objects.countries, (a, b) => a !== b);
     for (const old of this.land) {
@@ -71,7 +84,7 @@ export class Globe {
       old.geometry.dispose();
       (old.material as THREE.Material).dispose();
     }
-    this.land = [lines(coast.coordinates, 1.0015, 0.42), lines(borders.coordinates, 1.0012, 0.1)];
+    this.land = [lines(coast.coordinates, 1.0015, 0.32), lines(borders.coordinates, 1.0012, 0.12)];
     this.group.add(...this.land);
   }
 
@@ -80,39 +93,78 @@ export class Globe {
     const pos = this.beacon.geometry.getAttribute('position') as THREE.BufferAttribute;
     pos.setXYZ(0, this.home.x, this.home.y, this.home.z);
     pos.needsUpdate = true;
+    this.beacon.visible = true;
   }
 
   update(time: number, pixelRatio: number) {
-    this.beaconMaterial.uniforms.uTime.value = time;
+    // A quarter of the way through its cycle the ring stands clear of the dot.
+    this.beaconMaterial.uniforms.uTime.value = this.still ? 0.5 : time;
+    // The sun moves a quarter of a degree a minute.
+    const now = Date.now();
+    if (Math.abs(now - this.sunAt) > 60_000) {
+      this.sunAt = now;
+      const { lat, lon } = subsolar(now);
+      lonLatToVec3(lon, lat, 1, this.sun.value);
+    }
     this.beaconMaterial.uniforms.uPixelRatio.value = pixelRatio;
   }
 }
 
+/** Sea and land, by night and by day, as the eye sees them. */
+const EARTH = {
+  seaNight: new THREE.Color('#08101b'),
+  landNight: new THREE.Color('#192634'),
+  seaDay: new THREE.Color('#12304a'),
+  landDay: new THREE.Color('#3b586a'),
+};
+
 /**
- * The body: near black, tinted toward the accent, with the limb lit in the accent colour. Solid,
- * it writes depth and hides everything behind it. Translucent, it writes none, and is drawn first
- * so all the additive lines land on top of it.
+ * The body. Daylight is where the sun is overhead or above the horizon, with a soft edge for
+ * twilight, faintly tinted with the accent. Solid, it writes depth and hides everything behind it.
+ * Translucent, it writes none, and is drawn first so all the lines land on top of it.
  */
-function sphere(translucent: boolean) {
+function earth(translucent: boolean, sun: { value: THREE.Vector3 }, land: { value: THREE.Texture | null }) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { uRim: { value: ACCENT } },
+    uniforms: {
+      uRim: { value: ACCENT },
+      uSun: sun,
+      uLand: land,
+      uSeaNight: { value: EARTH.seaNight },
+      uLandNight: { value: EARTH.landNight },
+      uSeaDay: { value: EARTH.seaDay },
+      uLandDay: { value: EARTH.landDay },
+    },
     vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vSurface;
       varying vec3 vNormal;
       varying vec3 vView;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vUv = uv;
+        vSurface = position;
         vNormal = normalize(normalMatrix * normal);
         vView = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uRim;
+      uniform vec3 uRim, uSun, uSeaNight, uLandNight, uSeaDay, uLandDay;
+      uniform sampler2D uLand;
+      varying vec2 vUv;
+      varying vec3 vSurface;
       varying vec3 vNormal;
       varying vec3 vView;
       void main() {
-        float f = 1.0 - max(dot(normalize(vNormal), normalize(vView)), 0.0);
-        vec3 base = uRim * 0.005;
-        gl_FragColor = vec4(base + uRim * pow(f, 4.0) * 0.16, 1.0);
+        float land = texture2D(uLand, vUv).r;
+        float height = dot(normalize(vSurface), uSun); // the sine of the sun's height here
+        float day = smoothstep(-0.1, 0.18, height);
+        vec3 color = mix(mix(uSeaNight, uLandNight, land), mix(uSeaDay, uLandDay, land), day);
+        color += uRim * 0.025 * exp(-height * height * 90.0);
+        float facing = max(dot(normalize(vNormal), normalize(vView)), 0.0);
+        color *= 0.55 + 0.45 * sqrt(facing);
+        color += uRim * pow(1.0 - facing, 4.0) * (0.04 + 0.16 * day);
+        gl_FragColor = vec4(color, 1.0);
+        #include <colorspace_fragment>
       }`,
     depthWrite: !translucent,
     // Pushed back a hair so lines drawn just above the surface never fight it for depth.
@@ -152,6 +204,7 @@ function halo() {
         float f = dot(normalize(vNormal), normalize(vView));
         float a = pow(clamp(-f, 0.0, 1.0), 2.5) * 0.1 * vShade;
         gl_FragColor = vec4(uColor, a);
+        #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
     transparent: true,
@@ -163,7 +216,8 @@ function halo() {
 
 function lineMaterial(opacity: number) {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: ACCENT }, uOpacity: { value: opacity }, uFarSide: farSide },
+    // Lines never show through the earth: far coastlines would read as this side's.
+    uniforms: { uColor: { value: ACCENT }, uOpacity: { value: opacity }, uFarSide: { value: 0 } },
     vertexShader: /* glsl */ `
       ${FAR_SIDE_GLSL}
       varying float vShade;
@@ -177,6 +231,7 @@ function lineMaterial(opacity: number) {
       varying float vShade;
       void main() {
         gl_FragColor = vec4(uColor, uOpacity * vShade);
+        #include <colorspace_fragment>
       }`,
     transparent: true,
     depthWrite: false,

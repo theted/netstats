@@ -6,10 +6,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Arcs } from './arcs.ts';
 import { farSide } from './far-side.ts';
 import { demo } from './demo.ts';
-import { connect, type Snapshot } from './feed.ts';
+import { connect, type Snapshot, type Status } from './feed.ts';
 import { facing } from './geo.ts';
 import { Globe } from './globe.ts';
-import { el, Hud } from './hud.ts';
+import { el } from './dom.ts';
+import { Hud } from './hud.ts';
+import { reducedMotion } from './motion.ts';
 import { Controls, type Settings } from './settings.ts';
 import { Spin } from './spin.ts';
 import { StatsPanel } from './stats.ts';
@@ -24,16 +26,16 @@ const FOV = 40;
  */
 const SPRINGS = false;
 /**
- * A see-through globe: coastlines, arcs and pulses on the far side show through it at
+ * A see-through globe: arcs and pulses on the far side show through it at
  * FAR_SIDE_BRIGHTNESS. `?solid` or `?translucent` overrides it for one page load.
  */
 const TRANSLUCENT = true;
-const FAR_SIDE_BRIGHTNESS = 0.28;
+const FAR_SIDE_BRIGHTNESS = 0.2;
 const params = new URLSearchParams(location.search);
 const springs = SPRINGS || params.has('springs');
 const translucent = params.has('solid') ? false : TRANSLUCENT || params.has('translucent');
 /** Radius, in globe radii, that must fit the shorter side of the view: the globe plus most arcs. */
-const FRAME_RADIUS = 1.42;
+const FRAME_RADIUS = 1.3;
 /**
  * Below this height above the ground the finer coastlines are fetched: Natural Earth's 1:50m in
  * place of 1:110m. They are seven times the data, so only those who zoom in pay for them.
@@ -43,7 +45,10 @@ const FINE_LAND_HEIGHT = 0.6;
 const app = document.getElementById('app')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0x000000, 1);
-app.appendChild(renderer.domElement);
+const side = el('aside', 'side', app);
+const stage = el('main', 'stage', app);
+stage.appendChild(renderer.domElement);
+renderer.domElement.setAttribute('aria-label', 'Globe with an arc to each host; the list beside it says the same in words');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 100);
@@ -53,16 +58,19 @@ const arcs = new Arcs(springs);
 globe.group.add(arcs.ribbons, arcs.ends, arcs.pulses.mesh, arcs.dots.points);
 scene.add(globe.group);
 const geo = `${import.meta.env.BASE_URL}geo`;
-const land = globe.loadLand(`${geo}/countries-110m.json`).catch((e) => console.error('coastlines:', e));
+const land = globe.loadLand(`${geo}/countries-110m.json`, 2048).catch((e) => console.error('coastlines:', e));
 let fineLand = false;
 
-const hud = new Hud(app);
+const hud = new Hud(side, stage, {
+  light: (ids) => (arcs.picked = ids),
+  turn: (to) => spin.lookAt(restView(to)),
+});
 /** The buttons in the top right corner, for the panels they open. */
-const corner = el('div', 'corner', app);
+const corner = el('div', 'corner', stage);
 const stats = new StatsPanel(corner);
 
 /** Where the globe rests: home turned to face us, tilted part of the way toward its latitude. */
-function restView(home: Snapshot['home']) {
+function restView(home: { lat: number; lon: number }) {
   const f = facing(home.lon, home.lat);
   return { yaw: f.yaw, pitch: THREE.MathUtils.clamp(f.pitch * 0.6, -0.5, 0.5) };
 }
@@ -80,17 +88,25 @@ function onSnapshot(s: Snapshot) {
   if (s.stats) stats.update(s.stats, s.t);
 }
 
-(params.has('demo') ? demo : connect)(onSnapshot, hud.status);
+const onStatus = (s: Status) => {
+  hud.status(s);
+  // What was last heard is no longer true: let the arcs fade rather than go on pulsing.
+  if (s === 'lost') arcs.sync({ flows: [] });
+};
+
+(params.has('demo') ? demo : connect)(onSnapshot, onStatus);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.3, 0.12);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.32, 0.3, 0.28);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 let glow = true;
 
 function apply(s: Settings) {
-  spin.autospin = s.autospin;
+  const still = reducedMotion();
+  spin.still = arcs.still = globe.still = still;
+  spin.autospin = s.autospin && !still;
   arcs.trail = s.trail;
   arcs.flight = s.flight;
   arcs.dots.points.visible = s.dots;
@@ -105,8 +121,8 @@ let width = 1;
 let height = 1;
 let pixelRatio = 1;
 function resize() {
-  width = app.clientWidth;
-  height = app.clientHeight;
+  width = stage.clientWidth;
+  height = stage.clientHeight;
   pixelRatio = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
@@ -117,7 +133,7 @@ function resize() {
   const halfFov = THREE.MathUtils.degToRad(FOV / 2);
   spin.setFramedDistance(FRAME_RADIUS / Math.sin(halfFov) / Math.min(1, camera.aspect));
 }
-new ResizeObserver(resize).observe(app);
+new ResizeObserver(resize).observe(stage);
 resize();
 
 let pointer: { x: number; y: number } | null = null;
@@ -156,7 +172,8 @@ function render(dt: number, time: number) {
   if (!fineLand && spin.dist - 1 < FINE_LAND_HEIGHT) {
     fineLand = true;
     // After the coarse ones, so they can't land last and replace these.
-    land.then(() => globe.loadLand(`${geo}/countries-50m.json`)).catch((e) => console.error('fine coastlines:', e));
+    const sharp = Math.min(4096, renderer.capabilities.maxTextureSize);
+    land.then(() => globe.loadLand(`${geo}/countries-50m.json`, sharp)).catch((e) => console.error('fine coastlines:', e));
   }
   camera.position.set(0, 0, spin.dist);
   camera.lookAt(0, 0, 0);

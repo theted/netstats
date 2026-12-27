@@ -1,4 +1,4 @@
-import { el } from './hud.ts';
+import { el } from './dom.ts';
 
 /**
  * A button in the top right corner and the panel it opens. The panel is a popover, so it closes on
@@ -16,7 +16,7 @@ export function cornerPanel(corner: HTMLElement, id: string, title: string, icon
   panel.id = id;
   panel.setAttribute('popover', '');
   const head = el('div', 'head', panel);
-  el('span', '', head, title.toUpperCase());
+  el('span', '', head, title);
   const close = el('button', 'close', head, '×');
   close.setAttribute('aria-label', 'Close');
   close.setAttribute('popovertarget', id);

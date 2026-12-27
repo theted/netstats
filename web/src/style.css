@@ -1,11 +1,13 @@
 /* The accent, up and down colours are reset from theme.ts when the theme changes. */
 :root {
-  --accent: #00e1ff;
-  --accent-rgb: 0 225 255;
-  --dim: rgb(var(--accent-rgb) / 0.45);
-  --faint: rgb(var(--accent-rgb) / 0.22);
-  --up: #c4f8ff;
-  --down: #3d8bff;
+  --accent: #7fd4ff;
+  --up: #d9702b;
+  --down: #2b97d8;
+  --ink: #edf2f7;
+  --muted: #9fadbd;
+  --line: rgb(255 255 255 / 0.11);
+  --panel: #080b11;
+  --side: 344px;
   color-scheme: dark;
 }
 
@@ -15,15 +17,308 @@ body {
   height: 100%;
   overflow: hidden;
   background: #000;
-  color: var(--accent);
-  font: 12px/1.45 ui-monospace, 'JetBrains Mono', 'JetBrainsMono Nerd Font', Menlo, monospace;
+  color: var(--ink);
+  font: 13px/1.45 'Avenir Next', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
 #app {
-  position: relative;
-  width: 100%;
+  display: grid;
+  grid-template: minmax(0, 1fr) / var(--side) minmax(0, 1fr);
   height: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+figure,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The column of words and figures. */
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  padding: 22px 22px 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.side h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.side .where {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.side .state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+[data-status='live'] .state::before,
+[data-status='demo'] .state::before {
+  background: var(--accent);
+}
+
+[data-status='lost'] .state::before {
+  background: #ff6b6b;
+}
+
+[data-status='lost'] .going ol,
+[data-status='lost'] .counts {
+  opacity: 0.55;
+}
+
+.now {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.now dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+
+.now dt::before {
+  content: '';
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--down);
+}
+
+.now .up dt::before {
+  background: var(--up);
+}
+
+.now dd {
+  font-size: 27px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.chart .scale,
+.chart figcaption {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 88px;
+  margin: 2px 0;
+  border-top: 1px solid var(--line);
+  touch-action: pan-y;
+}
+
+.chart path {
+  vector-effect: non-scaling-stroke;
+}
+
+.chart .fill {
+  opacity: 0.22;
+}
+
+.chart .line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.chart .fill.down {
+  fill: var(--down);
+}
+
+.chart .fill.up {
+  fill: var(--up);
+}
+
+.chart .line.down {
+  stroke: var(--down);
+}
+
+.chart .line.up {
+  stroke: var(--up);
+}
+
+.chart .axis {
+  stroke: rgb(255 255 255 / 0.25);
+}
+
+.chart .cursor {
+  stroke: var(--ink);
+}
+
+.chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chart .readout {
+  color: var(--ink);
+  white-space: pre;
+}
+
+.going {
+  flex: 1 0 auto;
+}
+
+.going-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
+
+.going h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.tabs button {
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.tabs button:hover {
+  color: var(--ink);
+}
+
+.tabs button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--ink);
+}
+
+.going ol {
+  list-style: none;
+}
+
+.going li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.going li button:hover,
+.going li button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.07);
+}
+
+.going li button[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.going .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.going .rate {
+  color: var(--muted);
+}
+
+/* Length against the busiest row; split into its download and upload. */
+.going .bar {
+  grid-column: 1 / -1;
+  height: 3px;
+}
+
+.going .bar i {
+  display: block;
+  height: 100%;
+  width: calc(var(--share) * 100%);
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--down) calc((1 - var(--up-share)) * 100% - 1px), var(--panel) 0 calc((1 - var(--up-share)) * 100% + 1px), var(--up) 0);
+}
+
+.going .empty {
+  color: var(--muted);
+}
+
+.side footer {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.side footer p + p {
+  margin-top: 4px;
+}
+
+.side a {
+  color: inherit;
+}
+
+/* The globe, and what lies over it. */
+
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 canvas {
@@ -42,112 +337,77 @@ canvas.pointing {
   cursor: pointer;
 }
 
-.hud {
+.key {
   position: absolute;
+  left: 20px;
+  bottom: 16px;
+  max-width: 300px;
+  color: var(--muted);
+  font-size: 11px;
   pointer-events: none;
-  user-select: none;
-  text-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.35);
+  text-shadow: 0 0 3px #000, 0 0 8px #000;
 }
 
-.totals {
-  top: 20px;
-  left: 22px;
+.key .widths,
+.key .colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 6px;
 }
 
-.title {
-  color: var(--dim);
-  letter-spacing: 0.18em;
+.key .widths span,
+.key .colours span {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--faint);
+.key .widths i {
+  width: 20px;
+  border-radius: 3px;
+  background: var(--muted);
 }
 
-.dot.live {
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+.key .colours span::before {
+  content: '';
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--down);
 }
 
-.dot.lost {
-  background: #ff4d4d;
+.key .colours .up::before {
+  background: var(--up);
 }
 
-.rates {
-  margin-top: 10px;
-  font-size: 20px;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
+.idle {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 120px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(8 11 17 / 0.85);
+  text-align: center;
+  pointer-events: none;
 }
 
-.rates .up {
-  color: var(--up);
-}
-
-.rates .down {
-  color: var(--down);
-}
-
-.rates span.arrow {
-  display: inline-block;
-  width: 1.2em;
-  opacity: 0.7;
-}
-
-.counts {
-  margin-top: 6px;
-  color: var(--dim);
-}
-
-.top {
-  bottom: 20px;
-  left: 22px;
-  min-width: 300px;
-}
-
-.top div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 16px;
-  white-space: nowrap;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.top div:first-child {
-  color: var(--accent);
-}
-
-.top .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 320px;
-}
-
-.help {
-  bottom: 20px;
-  right: 22px;
-  text-align: right;
-  color: var(--faint);
-}
-
-.help a {
-  color: inherit;
-  pointer-events: auto;
+.idle:empty {
+  display: none;
 }
 
 .tip {
-  padding: 8px 10px;
-  border: 1px solid var(--faint);
-  background: rgb(0 0 0 / 0.82);
-  white-space: nowrap;
-  transform: translate(14px, 14px);
+  position: absolute;
   display: none;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(8 11 17 / 0.94);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .tip.show {
@@ -155,59 +415,59 @@ canvas.pointing {
 }
 
 .tip .head {
-  color: var(--accent);
+  font-weight: 600;
 }
 
 .tip .sub {
-  color: var(--dim);
+  color: var(--muted);
 }
 
-.tip .up {
-  color: var(--up);
-}
-
+.tip .up,
 .tip .down {
-  color: var(--down);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
+.tip .up::before,
+.tip .down::before {
+  content: '';
+  width: 10px;
+  height: 3px;
+  background: var(--down);
 }
+
+.tip .up::before {
+  background: var(--up);
+}
+
+/* The buttons in the corner and the panels they open. */
 
 .corner {
   position: absolute;
-  top: 14px;
-  right: 16px;
+  top: 12px;
+  right: 12px;
   display: flex;
   gap: 4px;
 }
 
 .tool {
-  padding: 6px;
-  color: var(--faint);
+  padding: 8px;
+  border-radius: 6px;
+  background: rgb(8 11 17 / 0.75);
+  color: var(--muted);
   line-height: 0;
-  transition: color 0.2s;
 }
 
 .tool svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   transition: transform 0.6s ease;
 }
 
-.tool:hover,
-.tool:focus-visible {
-  color: var(--dim);
-}
-
-.tool:focus-visible {
-  outline: 1px solid var(--faint);
-  border-radius: 50%;
+.tool:hover {
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.08);
 }
 
 .cog:hover svg {
@@ -216,41 +476,37 @@ button {
 
 /* A popover: placed under the corner buttons instead of the browser's default centring. */
 .panel {
-  inset: 50px 22px auto auto;
+  inset: 56px 14px auto auto;
   margin: 0;
-  width: min(260px, calc(100vw - 32px));
+  width: min(270px, calc(100vw - 28px));
   max-height: calc(100vh - 72px);
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 10px 14px 12px;
-  border: 1px solid var(--faint);
-  background: rgb(0 0 0 / 0.82);
-  backdrop-filter: blur(6px);
-  color: var(--accent);
-  text-shadow: 0 0 6px rgb(var(--accent-rgb) / 0.35);
+  padding: 12px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgb(8 11 17 / 0.95);
+  color: var(--ink);
 }
 
 .panel .head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
-  color: var(--dim);
-  letter-spacing: 0.18em;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 14px;
 }
 
 .panel .close {
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1;
-  color: var(--dim);
-}
-
-.panel .close:hover {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .panel .note {
-  color: var(--faint);
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .settings input {
@@ -280,8 +536,7 @@ button {
 }
 
 .settings .value {
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 .settings input[type='range'] {
@@ -309,73 +564,48 @@ button {
 
 .swatch {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--swatch);
-  box-shadow: 0 0 6px var(--swatch);
-  opacity: 0.45;
   cursor: pointer;
-  transition: opacity 0.2s;
-}
-
-.swatch:hover,
-.swatch:has(input:checked) {
-  opacity: 1;
 }
 
 .swatch:has(input:checked) {
-  outline: 1px solid var(--swatch);
-  outline-offset: 3px;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .swatch:has(input:focus-visible) {
-  outline: 1px dashed var(--swatch);
+  outline: 2px dashed var(--ink);
   outline-offset: 3px;
 }
 
 .swatch input {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   margin: 0;
-  padding: 0;
   opacity: 0;
   cursor: pointer;
 }
 
-/* The colour picker: a colour wheel round the colour last picked. */
+/* The ring of hues, around the colour that swatch brings back. */
 .swatch.custom {
-  background: conic-gradient(#f33, #fd3, #3f6, #3df, #36f, #f3d, #f33);
-  box-shadow: none;
+  background:
+    radial-gradient(circle, var(--swatch) 42%, transparent 46%),
+    conic-gradient(#f66, #ff6, #6f6, #6ff, #66f, #f6f, #f66);
 }
 
-.swatch.custom::after {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: var(--swatch);
-  pointer-events: none;
-}
-
-/* The colour field: hue across, white laid over it toward the top, as settings.ts reads it. */
 .field {
   position: relative;
-  height: 48px;
-  margin-top: 14px;
-  border-radius: 2px;
-  background:
-    linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0)),
-    linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  height: 76px;
+  margin-top: 12px;
+  border-radius: 4px;
   cursor: crosshair;
   touch-action: none;
-}
-
-.field:focus-visible {
-  outline: 1px dashed var(--dim);
-  outline-offset: 3px;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.6), transparent),
+    linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
 }
 
 .field .mark {
@@ -391,54 +621,36 @@ button {
 
 .settings .reset {
   margin-top: 12px;
-  color: var(--faint);
-}
-
-.settings .reset:hover {
-  color: var(--dim);
+  color: var(--muted);
+  text-decoration: underline;
 }
 
 /* Stats: totals over a span of time, then ranked lists with a share bar under each row. */
 .stats {
-  width: min(300px, calc(100vw - 32px));
-  font-variant-numeric: tabular-nums;
+  width: min(320px, calc(100vw - 28px));
 }
 
 .stats section + section {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .stats .label {
   display: flex;
   justify-content: space-between;
-  color: var(--dim);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  font-size: 10px;
+  gap: 8px;
+  color: var(--muted);
   margin-bottom: 4px;
 }
 
-.stats .label .span {
-  text-transform: none;
-  letter-spacing: normal;
-}
-
 .stats .total {
-  font-size: 20px;
-  line-height: 1.3;
+  font-size: 24px;
+  font-weight: 300;
+  line-height: 1.25;
 }
 
 .stats .split {
   display: flex;
   gap: 16px;
-}
-
-.stats .up {
-  color: var(--up);
-}
-
-.stats .down {
-  color: var(--down);
 }
 
 .stats dl {
@@ -449,18 +661,17 @@ button {
 }
 
 .stats dt {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .stats dd {
-  margin: 0;
   text-align: right;
   white-space: pre-wrap;
 }
 
 .stats dd.place {
   grid-column: 1 / -1;
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* The ranked lists and the header above them share columns: a name, then two values. */
@@ -478,24 +689,20 @@ button {
 
 .stats .sort {
   justify-self: end;
-  color: var(--dim);
-  letter-spacing: inherit;
-  text-transform: inherit;
+  color: var(--muted);
 }
 
-.stats .sort:hover,
 .stats .sort.active {
-  color: var(--accent);
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 .stats .ranks {
   list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .stats .ranks li {
-  padding-top: 3px;
+  padding-top: 4px;
 }
 
 .stats .ranks .name {
@@ -504,8 +711,9 @@ button {
   white-space: nowrap;
 }
 
-.stats .ranks .note {
-  color: var(--faint);
+.stats .ranks .note,
+.stats .ranks .dim {
+  color: var(--muted);
 }
 
 .stats .ranks .value {
@@ -513,16 +721,11 @@ button {
   white-space: nowrap;
 }
 
-.stats .ranks .dim {
-  color: var(--dim);
-}
-
-/* The share bar: the track a faint step of the accent, the fill the accent itself. */
 .stats .bar {
   grid-column: 1 / -1;
   height: 2px;
   margin-top: 2px;
-  background: rgb(var(--accent-rgb) / 0.12);
+  background: rgb(255 255 255 / 0.08);
 }
 
 .stats .bar::after {
@@ -531,12 +734,75 @@ button {
   height: 100%;
   width: calc(var(--share) * 100%);
   background: var(--accent);
-  box-shadow: 0 0 4px rgb(var(--accent-rgb) / 0.6);
 }
 
-@media (max-width: 640px) {
-  .top,
-  .help {
+/* Narrow screens: the globe on top, the column below it, scrolling on its own. */
+@media (max-width: 760px) {
+  #app {
+    grid-template: minmax(0, 52%) minmax(0, 48%) / minmax(0, 1fr);
+  }
+
+  .stage {
+    grid-area: 1 / 1;
+  }
+
+  .side {
+    grid-area: 2 / 1;
+    gap: 12px;
+    padding: 14px 16px;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .side h1 {
+    font-size: 18px;
+  }
+
+  .side .where {
+    margin-top: 2px;
+  }
+
+  .side .state {
+    margin-top: 4px;
+  }
+
+  .now dd {
+    font-size: 24px;
+  }
+
+  .chart svg {
+    height: 64px;
+  }
+
+  .keys {
     display: none;
+  }
+
+  .key {
+    left: 10px;
+    right: 10px;
+    bottom: 6px;
+    max-width: none;
+  }
+
+  .key p,
+  .key .widths {
+    display: none;
+  }
+
+  .key .colours {
+    justify-content: center;
+    margin: 0;
+  }
+
+  .idle {
+    top: auto;
+    bottom: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
   }
 }

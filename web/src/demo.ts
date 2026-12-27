@@ -116,7 +116,7 @@ export function demo(onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) =>
     tally.record(out);
     const t = Date.now();
     const stats = ticks++ % STATS_EVERY === 0 ? tally.report() : undefined;
-    onSnapshot({ t, home, up, down, unlocated: 2, flows: out, stats });
+    onSnapshot({ t, home, up, down, unlocated: 2, hosts: out.length + 2, flows: out, stats });
   }, TICK * 1000);
   return () => clearInterval(timer);
 }
