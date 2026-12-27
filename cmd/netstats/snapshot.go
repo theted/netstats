@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"math"
 	"net/netip"
+	"strings"
 	"time"
 
 	"netstats/internal/flows"
@@ -80,6 +81,20 @@ func hashedIDs() func(netip.Addr) string {
 		mac.Write(b[:])
 		return hex.EncodeToString(mac.Sum(nil)[:8])
 	}
+}
+
+// coarse places hosts no more finely than the city they are in, for the public page.
+type coarse struct{ locator }
+
+func (c coarse) Lookup(ip netip.Addr) (geo.Location, bool) { return coarsen(c.locator.Lookup(ip)) }
+
+// coarsen rounds a location to a tenth of a degree (about 11 km) and drops the district the database
+// sometimes adds after a city's name, as in "Stockholm (Södermalm)".
+func coarsen(loc geo.Location, ok bool) (geo.Location, bool) {
+	loc.Lat = math.Round(loc.Lat*10) / 10
+	loc.Lon = math.Round(loc.Lon*10) / 10
+	loc.City, _, _ = strings.Cut(loc.City, " (")
+	return loc, ok
 }
 
 func (s sources) snapshot(now time.Time, live []flows.Flow) snapshot {

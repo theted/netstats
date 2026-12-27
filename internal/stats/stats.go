@@ -30,6 +30,9 @@ const (
 	countryPrecision = 10
 	// listed is how many services, and how many countries by each ranking, a report lists.
 	listed = 8
+	// serviceLimit bounds the services counted apart. Scans reach every port, so past this the
+	// bytes of a new port go to its protocol's port 0.
+	serviceLimit = 2048
 )
 
 // Report is the tally so far, as the page shows it.
@@ -128,7 +131,11 @@ func (t *Tally) Record(live []flows.Flow) {
 		}
 		t.up += f.TickUp
 		t.down += f.TickDown
-		t.services[service{f.Proto, f.Port}] += n
+		s := service{f.Proto, f.Port}
+		if _, known := t.services[s]; !known && len(t.services) >= serviceLimit {
+			s.port = 0
+		}
+		t.services[s] += n
 		addr := f.Remote.As16()
 		h := maphash.Bytes(t.seed, addr[:])
 		t.hosts.add(h)

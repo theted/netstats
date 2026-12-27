@@ -45,6 +45,7 @@ func main() {
 		maxFlow = flag.Int("max-flows", 300, "most hosts to send per snapshot; the quietest are left off")
 		maxTab  = flag.Int("max-table-flows", envInt("NETSTATS_MAX_TABLE_FLOWS", flows.DefaultMax), "most hosts tracked at once; the least recently seen are evicted (env NETSTATS_MAX_TABLE_FLOWS; 0 means no limit)")
 		viewers = flag.Int("max-viewers", 0, "most browsers to stream to at once; 0 means no limit")
+		perAddr = flag.Int("max-viewers-per-client", 8, "with -public, most streams one client address may hold; 0 means no limit")
 	)
 	flag.Parse()
 
@@ -91,6 +92,9 @@ func main() {
 	}
 
 	hub := server.NewHub(*viewers)
+	if *public {
+		hub.Public(*perAddr)
+	}
 	table := flows.New(30 * time.Second)
 	table.SetMax(*maxTab)
 	go func() {
@@ -131,7 +135,8 @@ func main() {
 		}
 	}()
 
-	nm := names.New()
+	// Only answers to questions this machine (or a container or LAN client of it) asked are believed.
+	nm := names.New(func(ip netip.Addr) bool { return isLocal(ip) || !capture.Routable(ip) })
 	if dnsSrc, err := capture.Open("any", 4096, names.Filter); err != nil {
 		log.Printf("host names disabled: %v", err)
 	} else {
@@ -139,7 +144,14 @@ func main() {
 		go names.Sniff(dnsSrc, nm)
 	}
 
-	srcs := sources{db: db, names: nm, home: home, maxFlows: *maxFlow, public: *public, idFor: addrID}
+	var places locator = db
+	if *public {
+		places = coarse{db}
+		if loc, ok := coarsen(home, true); ok {
+			home = loc
+		}
+	}
+	srcs := sources{db: places, names: nm, home: home, maxFlows: *maxFlow, public: *public, idFor: addrID}
 	if *public {
 		srcs.idFor = hashedIDs()
 	} else {
@@ -147,7 +159,7 @@ func main() {
 		srcs.procs = procs.New()
 		go srcs.procs.Run(ctx, 2*time.Second)
 	}
-	tally := stats.New(time.Now(), *iface, home, db)
+	tally := stats.New(time.Now(), *iface, home, places)
 	statsEvery := max(1, int(time.Second / *tick)) // in ticks: about once a second
 	go func() {
 		t := time.NewTicker(*tick)
@@ -194,9 +206,23 @@ func main() {
 		static = os.DirFS(*webDir)
 		log.Printf("serving the frontend from %s", *webDir)
 	}
+	handler := server.Handler(hub, static)
+	if !*public {
+		host, _, _ := net.SplitHostPort(*addr)
+		self, _ := os.Hostname()
+		names := []string{host, self}
+		if self != "" {
+			names = append(names, self+".local")
+		}
+		handler = server.LocalOnly(handler, names...)
+	}
 	srv := &http.Server{
 		Addr:    *addr,
-		Handler: server.Handler(hub, static),
+		Handler: handler,
+		// No WriteTimeout: the event stream lasts as long as the page is open, and sets its own.
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    16 << 10,
 		// Event streams never end on their own; deriving them from ctx lets Shutdown finish.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}

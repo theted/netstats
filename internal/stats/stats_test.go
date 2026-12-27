@@ -133,3 +133,20 @@ func TestParseBootTime(t *testing.T) {
 		t.Errorf("boot %v %v", boot, ok)
 	}
 }
+
+func TestServicesStayBounded(t *testing.T) {
+	tally := New(time.Unix(0, 0), "", geo.Location{}, nowhere{})
+	for port := 1; port <= 3*serviceLimit; port++ {
+		tally.Record([]flows.Flow{{Remote: netip.MustParseAddr("203.0.113.1"), Proto: capture.ProtoTCP, Port: uint16(port), TickDown: 1}})
+	}
+	if n := len(tally.services); n > serviceLimit+1 {
+		t.Fatalf("%d services kept", n)
+	}
+	if got := tally.services[service{capture.ProtoTCP, 0}]; got != 2*serviceLimit {
+		t.Fatalf("other = %d", got)
+	}
+}
+
+type nowhere struct{}
+
+func (nowhere) Lookup(netip.Addr) (geo.Location, bool) { return geo.Location{}, false }
