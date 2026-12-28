@@ -41,6 +41,14 @@ const FRAME_RADIUS = 1.3;
  * place of 1:110m. They are seven times the data, so only those who zoom in pay for them.
  */
 const FINE_LAND_HEIGHT = 0.6;
+/**
+ * Frames a second while nobody touches the page, and while motion is reduced. The page may be up all
+ * day on a second screen, and half the frames cost half as much. For a while after the pointer moves
+ * or a key is pressed, every frame of the screen is drawn.
+ */
+const AMBIENT_FPS = 30;
+const STILL_FPS = 10;
+const ATTENTION = 3000;
 
 const app = document.getElementById('app')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -151,15 +159,23 @@ addEventListener('keydown', (e) => {
   if (e.key === 's') stats.toggle();
 });
 
-const start = performance.now();
-let last = start;
+/** When someone last did something here. */
+let attended = -Infinity;
+for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) {
+  addEventListener(type, () => (attended = performance.now()), { capture: true, passive: true });
+}
+
+let last = performance.now();
+let clock = 0;
 const frame = (now: number) => {
-  render(Math.min((now - last) / 1000, 0.25), (now - start) / 1000);
-  last = now;
   requestAnimationFrame(frame);
+  const fps = spin.isDragging || now - attended < ATTENTION ? Infinity : reducedMotion() ? STILL_FPS : AMBIENT_FPS;
+  if (now - last < 1000 / fps - 4) return; // the screen's own frames never come quite on time
+  const dt = Math.min((now - last) / 1000, 0.25);
+  last = now;
+  render(dt, (clock += dt));
 };
 const render = (dt: number, time: number) => {
-
   spin.update(dt);
   globe.group.rotation.set(spin.pitch, spin.yaw, 0);
   // Up close the near plane comes down with the camera, or it would cut into the ground, and the

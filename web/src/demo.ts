@@ -80,11 +80,12 @@ export const demo = (onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) =>
     });
   };
 
-  const start = performance.now() / 1000;
-  for (let i = 0; i < 14; i++) spawn(start - Math.random() * 10);
+  let now = performance.now() / 1000;
+  for (let i = 0; i < 14; i++) spawn(now - Math.random() * 10);
 
   const timer = setInterval(() => {
-    const now = performance.now() / 1000;
+    if (document.hidden) return; // the collector's stream is closed then too
+    now += TICK;
     for (let i = flows.length - 1; i >= 0; i--) if (now - flows[i].born > flows[i].life) flows.splice(i, 1);
     if (flows.length < 22 && Math.random() < 0.18) spawn(now);
 
