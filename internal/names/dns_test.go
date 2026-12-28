@@ -89,6 +89,10 @@ func TestOnlyHostNamesAreKept(t *testing.T) {
 // The same exchange as frames off the wire.
 func TestLearnsFromFrames(t *testing.T) {
 	n := table()
+	take, err := n.Frames(layers.LinkTypeEthernet)
+	if err != nil {
+		t.Fatal(err)
+	}
 	send := func(from, to netip.AddrPort, m *layers.DNS) {
 		ip := &layers.IPv4{Version: 4, TTL: 64, Protocol: layers.IPProtocolUDP, SrcIP: from.Addr().AsSlice(), DstIP: to.Addr().AsSlice()}
 		udp := &layers.UDP{SrcPort: layers.UDPPort(from.Port()), DstPort: layers.UDPPort(to.Port())}
@@ -98,7 +102,7 @@ func TestLearnsFromFrames(t *testing.T) {
 		if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, eth, ip, udp, m); err != nil {
 			t.Fatal(err)
 		}
-		n.frame(buf.Bytes(), layers.LinkTypeEthernet, start)
+		take(buf.Bytes(), gopacket.CaptureInfo{Timestamp: start})
 	}
 	query := msg(3, "example.com", false)
 	query.Questions[0].Type, query.Questions[0].Class = layers.DNSTypeA, layers.DNSClassIN

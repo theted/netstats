@@ -12,7 +12,7 @@ import (
 // Counters are an interface's own byte counts since it came up, which is normally since boot. They
 // include what the globe leaves out: the LAN, and anything else that isn't on the internet.
 type Counters struct {
-	Name string `json:"name"`
+	Name string `json:"name,omitempty"`
 	Up   uint64 `json:"up"`
 	Down uint64 `json:"down"`
 }

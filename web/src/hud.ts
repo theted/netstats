@@ -1,8 +1,11 @@
 import { Chart } from './chart.ts';
-import { countryName, el, formatRate } from './dom.ts';
+import { countryName, el, formatRate, setText } from './dom.ts';
 import type { Flow, Snapshot, Status } from './feed.ts';
+import type { Caption } from './picture.ts';
 import { flowName, rank, type Grouping, type Row } from './rank.ts';
 import { arcWidth, LEGEND_RATES } from './scale.ts';
+import { Session, type Arrival } from './session.ts';
+import { clockTime, Visit } from './visit.ts';
 
 /** Most rows the list shows. */
 const ROWS = 8;
@@ -16,6 +19,8 @@ const GROUPS: Record<Grouping, string> = { countries: 'Countries', networks: 'Ne
 export interface Picks {
   light(ids: ReadonlySet<string> | null): void;
   turn(to: { lat: number; lon: number }): void;
+  /** Name a country seen for the first time. */
+  greet(a: Arrival): void;
 }
 
 /**
@@ -27,6 +32,8 @@ export class Hud {
   private readonly side: HTMLElement;
   private readonly where: HTMLElement;
   private readonly state: HTMLElement;
+  private readonly moved: HTMLElement;
+  private readonly noNames: HTMLElement;
   private readonly down: HTMLElement;
   private readonly up: HTMLElement;
   private readonly chart: Chart;
@@ -43,8 +50,17 @@ export class Hud {
   private pointed: string | null = null;
   private status_: Status = 'connecting';
   private last: Snapshot | null = null;
-  private drawnAt = -Infinity;
+  /** The latest snapshot's time, and when it came by this browser's clock. */
+  private heard = { t: 0, at: 0 };
+  /** When the figures are next to change. */
+  private due = 0;
   private quietSince = Infinity;
+  private readonly session = new Session(countryName);
+  private readonly visit: Visit;
+  /** The time the page was paused at, by the collector's clock; null while it runs. */
+  private pausedAt: number | null = null;
+  /** A passing message, and when it goes. */
+  private notice = { text: '', until: 0 };
 
   constructor(
     side: HTMLElement,
@@ -57,6 +73,8 @@ export class Hud {
     this.where = el('p', 'where', header, 'Live network traffic on a globe');
     this.state = el('p', 'state', header, 'Connecting to the collector');
     this.state.setAttribute('role', 'status');
+    this.moved = el('p', 'moved-from', header);
+    this.noNames = el('p', 'moved-from', header);
 
     const now = el('dl', 'now', side);
     const figure = (name: 'down' | 'up', label: string) => {
@@ -90,10 +108,12 @@ export class Hud {
     this.list = el('ol', '', where);
     this.empty = el('p', 'empty', where, 'Waiting for the first packets.');
 
+    this.visit = new Visit(side, (a) => this.picks.turn(a));
+
     const footer = el('footer', '', side);
     this.note = el('p', '', footer, 'Live traffic of this web server. No IP addresses are shown or stored.');
     this.note.hidden = true;
-    el('p', 'keys', footer, 'Drag to turn, scroll to zoom. H goes home, S opens stats, B toggles glow.');
+    el('p', 'keys', footer, 'Drag to turn, scroll to zoom. H goes home, S opens stats, B toggles glow, Space pauses, P saves a picture.');
     const link = el('a', '', el('p', '', footer), 'IP geolocation by DB-IP') as HTMLAnchorElement;
     link.href = 'https://db-ip.com';
     link.target = '_blank';
@@ -105,49 +125,121 @@ export class Hud {
 
     // While the connection is down nothing arrives, but time still passes.
     setInterval(() => {
-      if (this.status_ !== 'live' && this.status_ !== 'demo' && this.last) {
-        this.chart.advance(this.last.t + performance.now() - this.drawnAt);
-      }
+      if (!this.isLive && this.last) this.chart.advance(this.heard.t + performance.now() - this.heard.at);
     }, 1000);
   }
 
   status(s: Status) {
     this.status_ = s;
-    const live = s === 'live' || s === 'demo';
-    this.side.dataset.status = s;
-    const text = {
+    if (!this.isLive) {
+      this.quietSince = Infinity;
+      this.due = 0;
+      if (this.pausedAt === null) this.blank();
+    }
+    this.say();
+  }
+
+  private get isLive() {
+    return this.status_ === 'live' || this.status_ === 'demo';
+  }
+
+  private blank() {
+    setText(this.down, '–');
+    setText(this.up, '–');
+  }
+
+  /** Says how things stand: beside the globe always, and over it when there is something to know. */
+  private say() {
+    const c = this.last?.capture;
+    const down = this.isLive && c?.down;
+    const why = this.last?.public ? '' : `: ${c?.down}`;
+    this.side.dataset.status = down ? 'lost' : this.status_;
+    const state = {
       connecting: 'Connecting to the collector',
-      live: 'Live',
+      live: c?.iface ? `Live on ${c.iface}` : 'Live',
       lost: 'Connection lost. Trying again.',
       demo: 'Demo with made-up traffic',
-    }[s];
-    if (this.state.textContent !== text) this.state.textContent = text;
-    if (!live) {
-      this.down.textContent = this.up.textContent = '–';
-      this.idle.textContent = s === 'lost' ? 'No word from the collector. Trying again.' : '';
-      this.quietSince = Infinity;
-    }
+    }[this.status_];
+    setText(this.state, down ? `Not capturing${why}. Trying again.` : state);
+    setText(this.moved, c?.from && c.moved ? `Moved from ${c.from} to ${c.iface} at ${clockTime(c.moved, this.last!.t)}` : '');
+    setText(this.noNames, c?.names && !down ? `No new host names: ${c.names}` : '');
+
+    const at = performance.now();
+    let over = '';
+    if (at < this.notice.until) over = this.notice.text;
+    else if (this.pausedAt !== null) over = `Paused at ${new Date(this.pausedAt).toLocaleTimeString()}`;
+    else if (this.status_ === 'lost') over = 'No word from the collector. Trying again.';
+    else if (down) over = 'No traffic is being captured right now. Trying again.';
+    else if (at - this.quietSince >= QUIET_AFTER) over = 'All quiet. Nothing much is moving right now.';
+    setText(this.idle, over);
+  }
+
+  /** Holds what is on the page still, or lets it go on. What happens meanwhile is kept for then. */
+  pause(on: boolean) {
+    this.pausedAt = on ? (this.last?.t ?? Date.now()) : null;
+    this.chart.hold(on);
+    this.due = 0;
+    if (!on && !this.isLive) this.blank();
+    this.say();
+  }
+
+  /** Shows a message over the globe for a few seconds. */
+  tell(text: string) {
+    this.notice = { text, until: performance.now() + 4000 };
+    this.say();
+    setTimeout(() => this.say(), 4100);
+  }
+
+  /** What a picture of this moment says; null before there is anything to say. */
+  caption(): Caption | null {
+    const s = this.last;
+    if (!s) return null;
+    const whose = this.status_ === 'demo' ? 'Made-up traffic of a machine' : s.public ? 'Traffic of a web server' : 'Traffic of a machine';
+    const when = new Date(s.t);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const stamp = [when.getFullYear(), when.getMonth() + 1, when.getDate()].map(pad).join('-');
+    return {
+      down: formatRate(s.down),
+      up: formatRate(s.up),
+      line: `${whose}${s.home.city ? ` in ${s.home.city}` : ''}, ${when.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}`,
+      file: `netstats-${stamp}-${[when.getHours(), when.getMinutes(), when.getSeconds()].map(pad).join('')}.png`,
+    };
   }
 
   snapshot(s: Snapshot) {
+    if (s.stats) this.session.count(s.stats);
     const at = performance.now();
     if (s.up + s.down >= QUIET_RATE) this.quietSince = Infinity;
     else this.quietSince = Math.min(this.quietSince, at);
-    this.idle.textContent = at - this.quietSince >= QUIET_AFTER ? 'All quiet. Nothing much is moving right now.' : '';
     // The figures and the list change once a second: any faster and they can't be read.
-    if (at - this.drawnAt < 800 && this.down.textContent !== '–') return;
-    this.drawnAt = at;
+    if (at < this.due) {
+      this.say();
+      return;
+    }
+    this.due = at + 800;
+    this.heard = { t: s.t, at };
+    const measured = !s.capture?.down;
+    if (s.capture?.moved) this.chart.moved(s.capture.moved);
+    if (measured) this.chart.push({ t: s.t, up: s.up, down: s.down });
+    else this.chart.advance(s.t); // nothing was measured, which is not the same as nothing moving
+    const fresh = this.session.take(s);
+    if (this.pausedAt !== null) return;
     this.last = s;
+    this.say();
+    for (const a of fresh) this.picks.greet(a);
 
-    this.down.textContent = formatRate(s.down);
-    this.up.textContent = formatRate(s.up);
-    this.chart.push({ t: s.t, up: s.up, down: s.down });
+    if (measured) {
+      setText(this.down, formatRate(s.down));
+      setText(this.up, formatRate(s.up));
+    } else this.blank();
     this.note.hidden = !s.public;
     const server = s.public ? 'A web server' : 'This machine';
     this.where.textContent = s.home.city ? `${server} in ${s.home.city}, live` : `${server}, live`;
     const hosts = s.hosts ?? s.flows.length + s.unlocated;
     const countries = new Set(s.flows.map((f) => f.cc).filter(Boolean)).size;
-    this.counts.textContent = !hosts
+    this.counts.textContent = !measured
+      ? 'Nothing is being measured.'
+      : !hosts
       ? 'Not talking to anyone just now.'
       : `Talking to ${hosts} host${hosts === 1 ? '' : 's'} in ${countries} ${countries === 1 ? 'country' : 'countries'}` +
       (s.unlocated ? `, ${s.unlocated} not on the map` : '');
@@ -157,6 +249,7 @@ export class Hud {
   /** Brings the list up to date, keeping each row's element so focus and the pointer stay put. */
   private drawList() {
     if (!this.last) return;
+    this.visit.show(this.session, this.grouping, this.last.t);
     const ranked = rank(this.last.flows, this.grouping, countryName).slice(0, ROWS);
     const most = ranked.length ? ranked[0].up + ranked[0].down : 1;
     this.empty.hidden = ranked.length > 0;
@@ -173,8 +266,8 @@ export class Hud {
     ranked.forEach((row, i) => {
       const view = this.rows.get(row.key) ?? this.addRow(row);
       view.row = row;
-      view.name.textContent = row.name;
-      view.rate.textContent = formatRate(row.up + row.down);
+      setText(view.name, row.name);
+      setText(view.rate, formatRate(row.up + row.down));
       view.bar.style.setProperty('--share', String((row.up + row.down) / most));
       view.bar.style.setProperty('--up-share', String(row.up / (row.up + row.down)));
       view.button.title = `Download ${formatRate(row.down)}, upload ${formatRate(row.up)}, ${row.ids.length} host${row.ids.length === 1 ? '' : 's'}`;

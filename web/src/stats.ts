@@ -184,7 +184,7 @@ export class StatsPanel {
     this.boot.section.hidden = !s.iface || !s.boot;
     if (s.iface && s.boot) {
       this.boot.show(s.iface, now - s.boot);
-      this.bootNote.textContent = `all of ${s.iface.name}, the LAN included`;
+      this.bootNote.textContent = `all of ${s.iface.name ?? 'its network interface'}, the LAN included`;
     }
 
     const bytes = s.up + s.down || 1;

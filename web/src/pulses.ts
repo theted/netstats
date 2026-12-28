@@ -3,8 +3,13 @@ import { ARC_GLSL, flightPath } from './arc-shader.ts';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { DOWN_COLOR, UP_COLOR } from './theme.ts';
 
-/** How many pulses can be in flight at once; the oldest slot is reused when it runs out. */
+/** How many pulses can be in flight at once; past that, each new one takes the place of another. */
 const POOL = 4096;
+/**
+ * How long, in seconds, the shader's clock runs before it starts again from zero. It counts in 32-bit
+ * floats, which after a day are too coarse to move a pulse smoothly from one frame to the next.
+ */
+const EPOCH = 600;
 /** Length of a pulse's tail, as a fraction of its arc. */
 const TAIL = 0.13;
 
@@ -21,8 +26,13 @@ export class Pulses {
   private readonly trip: THREE.InstancedBufferAttribute; // arc slot, departure, duration, direction
   private readonly size: THREE.InstancedBufferAttribute;
   private readonly material: THREE.ShaderMaterial;
+  /** When each pulse arrives. Until then its place is taken. */
+  private readonly arrival = new Float64Array(POOL);
+  /** Every pulse in flight has a place below this one, and only those are drawn. */
+  private top = 0;
   private cursor = 0;
-  private dirty = false;
+  /** The time at which the shader's clock reads zero. */
+  private epoch = 0;
 
   constructor(arcTexture: THREE.Texture) {
     const g = new THREE.InstancedBufferGeometry();
@@ -37,7 +47,7 @@ export class Pulses {
     this.size.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aTrip', this.trip);
     g.setAttribute('aSize', this.size);
-    g.instanceCount = POOL;
+    g.instanceCount = 0;
 
     this.material = new THREE.ShaderMaterial({
       uniforms: {
@@ -138,33 +148,45 @@ export class Pulses {
 
   /** Sends a pulse along an arc slot: dir 1 runs home → remote (upload), -1 remote → home. */
   spawn(slot: number, time: number, duration: number, dir: 1 | -1, size: number) {
-    const i = this.cursor;
-    this.cursor = (this.cursor + 1) % POOL;
-    this.trip.setXYZW(i, slot, time, duration, dir);
+    // The first free place, so that the pulses in flight stay together at the start.
+    let i = 0;
+    while (i < POOL && this.arrival[i] > time) i++;
+    if (i === POOL) i = this.cursor = (this.cursor + 1) % POOL;
+    this.top = Math.max(this.top, i + 1);
+    this.arrival[i] = time + duration;
+    this.trip.setXYZW(i, slot, time - this.epoch, duration, dir);
     this.size.setX(i, size);
-    this.dirty = true;
+    this.changed(i, 1);
   }
 
   /** Forgets every pulse riding a slot, so a reused slot doesn't inherit stragglers. */
   clearSlot(slot: number) {
-    const a = this.trip.array as Float32Array;
-    for (let i = 0; i < POOL; i++) {
-      if (a[i * 4] === slot) {
-        a[i * 4] = -1;
-        this.dirty = true;
-      }
+    for (let i = 0; i < this.top; i++) {
+      if (this.trip.getX(i) !== slot) continue;
+      this.arrival[i] = 0;
+      this.trip.setX(i, -1);
+      this.changed(i, 1);
     }
   }
 
   update(time: number, width: number, height: number, pixelRatio: number) {
+    while (this.top > 0 && this.arrival[this.top - 1] <= time) this.top--;
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.top;
+    if (time - this.epoch > EPOCH) {
+      for (let i = 0; i < this.top; i++) this.trip.setY(i, this.trip.getY(i) - (time - this.epoch));
+      this.epoch = time;
+      this.changed(0, this.top);
+    }
     const u = this.material.uniforms;
-    u.uTime.value = time;
+    u.uTime.value = time - this.epoch;
     u.uResolution.value.set(width * pixelRatio, height * pixelRatio);
     u.uPixelRatio.value = pixelRatio;
-    if (this.dirty) {
-      this.trip.needsUpdate = true;
-      this.size.needsUpdate = true;
-      this.dirty = false;
-    }
+  }
+
+  /** Has the graphics card take over n pulses from the i-th, and only those. */
+  private changed(i: number, n: number) {
+    this.trip.addUpdateRange(i * 4, n * 4);
+    this.size.addUpdateRange(i, n);
+    this.trip.needsUpdate = this.size.needsUpdate = true;
   }
 }

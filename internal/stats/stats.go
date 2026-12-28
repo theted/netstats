@@ -101,14 +101,12 @@ type Tally struct {
 	farthest  Place
 }
 
-// New starts a tally at now. iface names the interface whose own counters a report includes; ""
-// leaves them out.
-func New(now time.Time, iface string, home geo.Location, locate Locator) *Tally {
+// New starts a tally at now.
+func New(now time.Time, home geo.Location, locate Locator) *Tally {
 	boot, _ := bootTime()
 	return &Tally{
 		since:     now,
 		boot:      boot,
-		iface:     iface,
 		home:      home,
 		locate:    locate,
 		seed:      maphash.MakeSeed(),
@@ -117,6 +115,9 @@ func New(now time.Time, iface string, home geo.Location, locate Locator) *Tally 
 		services:  make(map[service]uint64),
 	}
 }
+
+// SetIface names the interface whose own counters a report includes; "", as at first, leaves them out.
+func (t *Tally) SetIface(iface string) { t.iface = iface }
 
 // Record counts the bytes each flow moved in the tick just closed. Call it once per tick, with
 // every live flow, not only those sent to the page.

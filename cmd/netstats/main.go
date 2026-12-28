@@ -23,6 +23,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gopacket/gopacket"
+	"github.com/gopacket/gopacket/layers"
+
 	"netstats/internal/capture"
 	"netstats/internal/flows"
 	"netstats/internal/geo"
@@ -35,7 +38,7 @@ import (
 
 func main() {
 	var (
-		iface   = flag.String("iface", "", "interface to capture on (default: the one carrying the default route)")
+		iface   = flag.String("iface", "", "interface to capture on (default: follow the default route)")
 		addr    = flag.String("addr", "127.0.0.1:7777", "address to serve the globe on")
 		geoPath = flag.String("geo", "data/dbip-city-lite.mmdb", "DB-IP or MaxMind City database (.mmdb)")
 		homeArg = flag.String("home", "", "this machine's location as lat,lon, or a public address to geolocate\n(default: geolocate a public address on an interface, else use the time zone)")
@@ -52,12 +55,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if *iface == "" {
-		var err error
-		if *iface, err = capture.DefaultInterface(); err != nil {
-			log.Fatalf("finding the default interface: %v (pass -iface)", err)
-		}
+	// Without -iface the capture follows the default route, from Wi-Fi to cable and back.
+	route := capture.DefaultInterface
+	if *iface != "" {
+		route = func() (string, error) { return *iface, nil }
 	}
+	checkCapture(*iface, route)
 
 	db, err := geo.Open(*geoPath)
 	if err != nil {
@@ -82,67 +85,54 @@ func main() {
 	home, from := resolveHome(*homeArg, db, *local.Load())
 	log.Printf("home: %.2f, %.2f %s (%s)", home.Lat, home.Lon, home.City, from)
 
-	src, err := capture.Open(*iface, capture.Snaplen, "ip or ip6")
-	if err != nil {
-		dieCapture(*iface, err)
-	}
-	dec, err := capture.NewDecoder(src.LinkType(), isLocal)
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	hub := server.NewHub(*viewers)
 	if *public {
 		hub.Public(*perAddr)
 	}
 	table := flows.New(30 * time.Second)
 	table.SetMax(*maxTab)
-	go func() {
-		defer func() { src.Close() }()
-		backoff := time.Second
-		for {
-			data, ci, err := src.Read()
+
+	// What the two captures are doing, for the page.
+	var traffic, hostNames atomic.Pointer[capture.Status]
+	traffic.Store(&capture.Status{})
+	hostNames.Store(&capture.Status{})
+	keep := capture.Keeper{
+		What:  "traffic",
+		Iface: route,
+		Open: func(iface string) (capture.Source, error) {
+			return capture.Open(iface, capture.Snaplen, "ip or ip6")
+		},
+		Frames: func(link layers.LinkType) (func([]byte, gopacket.CaptureInfo), error) {
+			refreshLocal() // on another network this machine has another address
+			dec, err := capture.NewDecoder(link, isLocal)
 			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				// Never stop capturing silently: say so on /healthz, then reopen with backoff.
-				log.Printf("capture read failed: %v", err)
-				hub.SetCaptureDown(err.Error())
-				src.Close()
-				for {
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(backoff):
-					}
-					next, err := capture.Open(*iface, capture.Snaplen, "ip or ip6")
-					if err == nil {
-						src, backoff = next, time.Second
-						hub.SetCaptureDown("") // healthy now, even if the interface is quiet
-						break
-					}
-					log.Printf("capture reopen failed: %v (retrying in %s)", err, backoff)
-					hub.SetCaptureDown(err.Error())
-					backoff = min(backoff*2, 30*time.Second)
-				}
-				continue
+				return nil, err
 			}
-			hub.SetCaptureDown("")
-			if p, ok := dec.Decode(data, ci); ok {
-				table.Add(p)
-			}
-		}
-	}()
+			return func(data []byte, ci gopacket.CaptureInfo) {
+				if p, ok := dec.Decode(data, ci); ok {
+					table.Add(p)
+				}
+			}, nil
+		},
+		Report: func(s capture.Status) {
+			traffic.Store(&s)
+			hub.SetCaptureDown(s.Down)
+		},
+	}
+	go keep.Run(ctx)
 
 	// Only answers to questions this machine (or a container or LAN client of it) asked are believed.
 	nm := names.New(func(ip netip.Addr) bool { return isLocal(ip) || !capture.Routable(ip) })
-	if dnsSrc, err := capture.Open("any", 4096, names.Filter); err != nil {
-		log.Printf("host names disabled: %v", err)
-	} else {
-		defer dnsSrc.Close()
-		go names.Sniff(dnsSrc, nm)
+	keepNames := capture.Keeper{
+		What:  "host names",
+		Iface: func() (string, error) { return "any", nil },
+		Open: func(iface string) (capture.Source, error) {
+			return capture.Open(iface, 4096, names.Filter)
+		},
+		Frames: nm.Frames,
+		Report: func(s capture.Status) { hostNames.Store(&s) },
 	}
+	go keepNames.Run(ctx)
 
 	var places locator = db
 	if *public {
@@ -159,7 +149,7 @@ func main() {
 		srcs.procs = procs.New()
 		go srcs.procs.Run(ctx, 2*time.Second)
 	}
-	tally := stats.New(time.Now(), *iface, home, places)
+	tally := stats.New(time.Now(), home, places)
 	statsEvery := max(1, int(time.Second / *tick)) // in ticks: about once a second
 	go func() {
 		t := time.NewTicker(*tick)
@@ -171,7 +161,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case now := <-t.C:
-				if now.Sub(lastRefresh) > 30*time.Second {
+				if now.Sub(lastRefresh) > 10*time.Second {
 					refreshLocal()
 					lastRefresh = now
 				}
@@ -180,9 +170,11 @@ func main() {
 				live := table.Snapshot()
 				tally.Record(live)
 				snap := srcs.snapshot(now, live)
+				doing := traffic.Load()
+				snap.Capture = captureNow(*doing, *hostNames.Load(), *public)
 				if ticks%statsEvery == 0 {
-					r := tally.Report()
-					snap.Stats = &r
+					tally.SetIface(doing.Iface)
+					snap.Stats = reportNow(tally, *public)
 				}
 				ticks++
 				msg, err := json.Marshal(snap)
@@ -233,7 +225,7 @@ func main() {
 		srv.Shutdown(shutdown)
 	}()
 
-	log.Printf("capturing on %s, serving http://%s", *iface, *addr)
+	log.Printf("serving http://%s", *addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
@@ -276,7 +268,19 @@ func resolveHome(arg string, db *geo.DB, local map[netip.Addr]bool) (geo.Locatio
 	return geo.Location{}, "unknown; pass -home lat,lon"
 }
 
-func dieCapture(iface string, err error) {
+// checkCapture tries a capture before anything else, and stops the program when it can never work:
+// for want of rights, or because there is no such interface as the one asked for. Anything else may
+// pass, as when a laptop starts without a network.
+func checkCapture(asked string, route func() (string, error)) {
+	iface, err := route()
+	if err != nil {
+		iface = "any" // there is no telling where it will be, but the rights needed are the same
+	}
+	src, err := capture.Open(iface, capture.Snaplen, "")
+	if err == nil {
+		src.Close()
+		return
+	}
 	msg := err.Error()
 	if strings.Contains(msg, "ermission") || strings.Contains(msg, "not permitted") {
 		exe, _ := os.Executable()
@@ -286,7 +290,9 @@ func dieCapture(iface string, err error) {
 			"or run `make run`, which does it for you.\n", iface, err, exe)
 		os.Exit(1)
 	}
-	log.Fatalf("cannot capture on %s: %v", iface, err)
+	if asked != "" {
+		log.Fatalf("cannot capture on %s: %v", iface, err)
+	}
 }
 
 // envInt reads an integer from the environment, falling back to def when unset or invalid.

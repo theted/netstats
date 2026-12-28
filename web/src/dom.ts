@@ -22,6 +22,11 @@ export const el = (tag: string, className: string, parent: HTMLElement, text = '
   return e;
 };
 
+/** Changes an element's text only if it is another: writing the same again still costs a layout. */
+export const setText = (e: HTMLElement, text: string) => {
+  if (e.textContent !== text) e.textContent = text;
+};
+
 const regions = new Intl.DisplayNames(['en'], { type: 'region' });
 
 export const countryName = (cc: string) => {

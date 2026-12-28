@@ -97,8 +97,8 @@ export class Globe {
   }
 
   update(time: number, pixelRatio: number) {
-    // A quarter of the way through its cycle the ring stands clear of the dot.
-    this.beaconMaterial.uniforms.uTime.value = this.still ? 0.5 : time;
+    // A quarter of the way through its cycle the ring stands clear of the dot. A cycle is two seconds.
+    this.beaconMaterial.uniforms.uTime.value = this.still ? 0.5 : time % 2;
     // The sun moves a quarter of a degree a minute.
     const now = Date.now();
     if (Math.abs(now - this.sunAt) > 60_000) {

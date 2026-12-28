@@ -53,6 +53,8 @@ interface DemoFlow {
 const TICK = 0.25;
 /** The demo's stats go out once every this many ticks, as the collector's do: about once a second. */
 const STATS_EVERY = 4;
+/** When the made-up machine moves from Wi-Fi to cable, in seconds. */
+const CABLE_AFTER = 90;
 
 /**
  * A synthetic feed with the same shape as the collector's, so the globe can be developed and shown
@@ -80,11 +82,14 @@ export const demo = (onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) =>
     });
   };
 
-  const start = performance.now() / 1000;
-  for (let i = 0; i < 14; i++) spawn(start - Math.random() * 10);
+  let now = performance.now() / 1000;
+  const opened = now;
+  let moved = 0;
+  for (let i = 0; i < 14; i++) spawn(now - Math.random() * 10);
 
   const timer = setInterval(() => {
-    const now = performance.now() / 1000;
+    if (document.hidden) return; // the collector's stream is closed then too
+    now += TICK;
     for (let i = flows.length - 1; i >= 0; i--) if (now - flows[i].born > flows[i].life) flows.splice(i, 1);
     if (flows.length < 22 && Math.random() < 0.18) spawn(now);
 
@@ -115,8 +120,11 @@ export const demo = (onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) =>
     });
     tally.record(out);
     const t = Date.now();
-    const stats = ticks++ % STATS_EVERY === 0 ? tally.report() : undefined;
-    onSnapshot({ t, home, up, down, unlocated: 2, hosts: out.length + 2, flows: out, stats });
+    const stats = ticks++ % STATS_EVERY === 0 ? tally.report(moved ? 'eth0' : 'wlan0') : undefined;
+    // A cable is plugged in after a while.
+    if (!moved && now - opened > CABLE_AFTER) moved = t;
+    const capture = moved ? { iface: 'eth0', from: 'wlan0', moved } : { iface: 'wlan0' };
+    onSnapshot({ t, home, up, down, unlocated: 2, hosts: out.length + 2, flows: out, capture, stats });
   }, TICK * 1000);
   return () => clearInterval(timer);
 };
@@ -164,7 +172,7 @@ class DemoTally {
     this.peakDown = Math.max(this.peakDown, down);
   }
 
-  report(): Stats {
+  report(iface: string): Stats {
     const captured = { up: Math.round(this.up), down: Math.round(this.down) };
     return {
       since: this.since,
@@ -173,7 +181,7 @@ class DemoTally {
       peakUp: this.peakUp,
       peakDown: this.peakDown,
       hosts: this.hosts.size,
-      iface: { name: 'eth0', up: this.before.up + captured.up * 1.08, down: this.before.down + captured.down * 1.08 },
+      iface: { name: iface, up: this.before.up + captured.up * 1.08, down: this.before.down + captured.down * 1.08 },
       countries: [...this.countries].map(([cc, c]) => ({ cc, bytes: Math.round(c.bytes), hosts: c.hosts.size })),
       countryCount: this.countries.size,
       services: [...this.services.values()].map((s) => ({ ...s, bytes: Math.round(s.bytes) })),

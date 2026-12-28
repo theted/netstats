@@ -5,7 +5,7 @@ the bytes going to and from each remote host, and places each host on the map wi
 database. It streams a snapshot to the browser over Server-Sent Events, and a three.js page draws
 one arc per host, with pulses for the traffic.
 
-![The page in public mode: on the left the download and upload rates, their last two minutes and the busiest countries; on the right a globe lit by the sun as it stands now, with arcs from Stockholm to hosts around the world](docs/screenshot.webp)
+![The page in public mode: on the left the download and upload rates, their last two minutes, the busiest countries and what has been moved since the page opened; on the right a globe lit by the sun as it stands now, with arcs from Stockholm to hosts around the world, one of them labelled New: Kenya](docs/screenshot.webp)
 
 ## Reading the page
 
@@ -16,7 +16,14 @@ one arc per host, with pulses for the traffic.
   **host**. Point at a row to light its arcs; click it to turn the globe there.
 - The chart shows the last two minutes: downloads above the line, uploads below, on one scale. A gap
   means nothing was measured, as while the tab was hidden or the connection was down.
+- **Since** you opened the page: what has been moved, the busiest moment and who made up most of it,
+  and the newest countries, networks or hosts, whichever the list shows. A country seen for the first
+  time is also named on the globe. It all goes when you close the page.
+- **Space** holds the page still so you can look at a moment, and the chart catches up afterwards.
+  **P** saves the globe as a PNG, with its rates and the time but no names or addresses.
 - With the system set to reduce motion, the globe holds still and no pulses run.
+- The page draws 30 frames a second while nobody touches it, and every frame of the screen when
+  someone does. In a hidden tab it draws nothing and closes its stream.
 
 It runs in two ways:
 
@@ -41,7 +48,7 @@ and `?demo` shows made-up traffic without a collector.
 
 | flag | |
 |---|---|
-| `-iface` | interface to capture on (default: the one with the default route) |
+| `-iface` | interface to capture on (default: follow the default route) |
 | `-addr` | where to serve the page (default `127.0.0.1:7777`) |
 | `-home` | this machine's location, as `lat,lon` or as a public address to geolocate |
 | `-geo` | the `.mmdb` database (default `data/dbip-city-lite.mmdb`, fetched by `scripts/fetch-geo.sh`) |
@@ -51,6 +58,11 @@ and `?demo` shows made-up traffic without a collector.
 | `-max-flows` | most hosts per snapshot (default 300) |
 | `-max-viewers` | most browsers streaming at once (default: no limit) |
 | `-max-viewers-per-client` | with `-public`, most streams one client address may hold (default 8) |
+
+Without `-iface` the capture follows the default route, IPv4's or else IPv6's, from Wi-Fi to cable or
+onto a VPN. Totals and history go on, and the page says what it moved from and when. If a capture fails,
+as when an interface disappears, the page and the log say why, and it starts again: after a second at
+first, then after longer pauses up to 30 seconds, or as soon as there is a network again.
 
 URL switches: `?demo`, `?springs` (springy controls), `?solid` (hides the arcs behind the globe), `?noglow`.
 
@@ -75,6 +87,7 @@ like a plane, instead of bowing up off the globe. The bars beside it, or `s`, op
   sums per country and per service, and distinct hosts are counted with HyperLogLog sketches,
   which keep no addresses.
 - **No process names.**
+- **No interface names or errors.** While nothing is being captured the page says that, and no more.
 - **Host names stay.** They come from the server's own DNS lookups, so they name what the server
   connects out to, never who connects in. A DNS answer counts only if it matches a question this
   machine asked.

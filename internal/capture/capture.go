@@ -4,6 +4,7 @@ package capture
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net/netip"
 	"time"
@@ -56,35 +57,70 @@ type Packet struct {
 	SYN, ACK   bool
 }
 
-// Source is an open pcap handle.
-type Source struct {
+// Source is an open capture.
+type Source interface {
+	LinkType() layers.LinkType
+	// Read returns the next frame, or ErrIdle when none has come for a moment. The slice is only
+	// valid until the next call.
+	Read() ([]byte, gopacket.CaptureInfo, error)
+	Close()
+}
+
+// ErrIdle says that a Source had nothing to read just now. It is still good.
+var ErrIdle = errors.New("no packet yet")
+
+// readWait is how long a Read waits for a packet, and how long the kernel may gather packets before
+// handing them over. It is well inside a tick, and packets carry the kernel's time, not ours.
+const readWait = 100 * time.Millisecond
+
+// handle is a Source read by libpcap. Read and Close must be called from one goroutine: the frames
+// lie in memory that Close gives back.
+type handle struct {
 	h *pcap.Handle
 }
 
 // Open starts capturing on iface. It needs CAP_NET_RAW and CAP_NET_ADMIN.
-func Open(iface string, snaplen int32, filter string) (*Source, error) {
-	h, err := pcap.OpenLive(iface, snaplen, false, pcap.BlockForever)
+func Open(iface string, snaplen int32, filter string) (Source, error) {
+	h, err := pcap.OpenLive(iface, snaplen, false, readWait)
 	if err != nil {
 		return nil, err
 	}
+	return filtered(h, filter)
+}
+
+// OpenFile reads the frames of a pcap file, for tests.
+func OpenFile(path, filter string) (Source, error) {
+	h, err := pcap.OpenOffline(path)
+	if err != nil {
+		return nil, err
+	}
+	return filtered(h, filter)
+}
+
+func filtered(h *pcap.Handle, filter string) (Source, error) {
 	if filter != "" {
 		if err := h.SetBPFFilter(filter); err != nil {
 			h.Close()
 			return nil, fmt.Errorf("setting filter %q: %w", filter, err)
 		}
 	}
-	return &Source{h: h}, nil
+	return handle{h}, nil
 }
 
-func (s *Source) LinkType() layers.LinkType { return s.h.LinkType() }
+func (s handle) LinkType() layers.LinkType { return s.h.LinkType() }
 
-// Read returns the next frame. The slice is only valid until the next call.
-func (s *Source) Read() ([]byte, gopacket.CaptureInfo, error) {
-	return s.h.ZeroCopyReadPacketData()
+func (s handle) Read() ([]byte, gopacket.CaptureInfo, error) {
+	data, ci, err := s.h.ZeroCopyReadPacketData()
+	switch err {
+	case pcap.NextErrorTimeoutExpired:
+		err = ErrIdle
+	case pcap.NextErrorReadError:
+		err = s.h.Error() // libpcap's own words, such as "The interface disappeared"
+	}
+	return data, ci, err
 }
 
-// Close stops the capture and wakes a blocked Read.
-func (s *Source) Close() { s.h.Close() }
+func (s handle) Close() { s.h.Close() }
 
 // Decoder turns raw frames into Packets without allocating. It reuses its layer structs, so it is not
 // safe for concurrent use.
@@ -103,6 +139,10 @@ type Decoder struct {
 	tcp  layers.TCP
 	udp  layers.UDP
 }
+
+// linkTypeRaw is what libpcap calls a link with no header of its own, such as a VPN's tun or
+// WireGuard interface. In a file the same thing is written as 101, which is layers.LinkTypeRaw.
+const linkTypeRaw layers.LinkType = 12
 
 // NewDecoder returns a decoder for frames of the given link type. isLocal decides which end of a
 // packet is this machine; a packet with neither end local is dropped.
@@ -123,7 +163,7 @@ func NewDecoder(link layers.LinkType, isLocal func(netip.Addr) bool) (*Decoder, 
 		d.link = parser(layers.LayerTypeLinuxSLL)
 	case layers.LinkTypeLinuxSLL2:
 		d.link = parser(layers.LayerTypeLinuxSLL2)
-	case layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
+	case linkTypeRaw, layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
 		// chosen per packet from the IP version nibble
 	default:
 		return nil, fmt.Errorf("unsupported link type %v", link)
