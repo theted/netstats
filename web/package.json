@@ -12,11 +12,11 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "three": "^0.185.1",
+    "three": "^0.188.0",
     "topojson-client": "^3.1.0"
   },
   "devDependencies": {
-    "@types/three": "^0.185.4",
+    "@types/three": "^0.188.0",
     "@types/topojson-client": "^3.1.5",
     "typescript": "^7.0.2",
     "vite": "^8.2.2"
