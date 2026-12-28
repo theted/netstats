@@ -95,3 +95,22 @@ func TestPublicSnapshotWithholdsTheCapture(t *testing.T) {
 		t.Errorf("for the owner: %+v, want %+v", *c, want)
 	}
 }
+
+func TestPublicStatsWithholdTheInterface(t *testing.T) {
+	tally := stats.New(time.Unix(1000, 0), geo.Location{}, berlin{})
+	tally.SetIface("lo")
+	own := reportNow(tally, false)
+	if own.Iface == nil {
+		t.Skip("no /proc/net/dev here")
+	}
+	if own.Iface.Name != "lo" {
+		t.Errorf("for the owner: %+v", own.Iface)
+	}
+	msg, err := json.Marshal(reportNow(tally, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(msg, []byte(`"iface":{"up"`)) || bytes.Contains(msg, []byte(`"lo"`)) {
+		t.Errorf("for strangers: %s", msg)
+	}
+}

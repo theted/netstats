@@ -62,8 +62,8 @@ export interface Stats {
   peakDown: number;
   /** Distinct remote hosts, estimated. */
   hosts: number;
-  /** The capture interface's own counters since boot, LAN traffic included. Linux only. */
-  iface?: { name: string; up: number; down: number };
+  /** The capture interface's own counters since boot, LAN traffic included. Linux only; no name in public mode. */
+  iface?: { name?: string; up: number; down: number };
   /** The leading countries by traffic and by hosts, in no particular order. */
   countries: { cc: string; bytes: number; hosts: number }[];
   countryCount: number;

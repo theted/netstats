@@ -174,8 +174,7 @@ func main() {
 				snap.Capture = captureNow(*doing, *hostNames.Load(), *public)
 				if ticks%statsEvery == 0 {
 					tally.SetIface(doing.Iface)
-					r := tally.Report()
-					snap.Stats = &r
+					snap.Stats = reportNow(tally, *public)
 				}
 				ticks++
 				msg, err := json.Marshal(snap)

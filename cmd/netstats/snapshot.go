@@ -80,6 +80,15 @@ func captureNow(traffic, hostNames capture.Status, public bool) *captureJSON {
 	return c
 }
 
+// reportNow sums up the tally for the page. Strangers get the interface's counters but not its name.
+func reportNow(tally *stats.Tally, public bool) *stats.Report {
+	r := tally.Report()
+	if public && r.Iface != nil {
+		r.Iface.Name = ""
+	}
+	return &r
+}
+
 // locator is what a snapshot needs of the geo database.
 type locator interface {
 	Lookup(netip.Addr) (geo.Location, bool)
