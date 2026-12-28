@@ -29,8 +29,22 @@ export interface Snapshot {
   /** The page is shown to strangers, so addresses are withheld. */
   public?: boolean;
   flows: Flow[];
+  capture?: Capture;
   /** Sent about once a second, not with every snapshot. */
   stats?: Stats;
+}
+
+/** How the collector's own work is going. In public mode it comes only while nothing is captured, and says no more. */
+export interface Capture {
+  /** The interface it captures on. */
+  iface?: string;
+  /** The one it was on before, and when it moved from there, in unix milliseconds. */
+  from?: string;
+  moved?: number;
+  /** Why nothing is being captured. */
+  down?: string;
+  /** Why no host names are being learned. */
+  names?: string;
 }
 
 /**

@@ -147,6 +147,12 @@ export class Spin {
     }
   }
 
+  /** Stops the globe where it is, rather than letting it coast. */
+  stop() {
+    this.targetYawVel = 0;
+    this.glide = null;
+  }
+
   /** Jumps straight to a view with no animation. */
   jumpTo(view: { yaw: number; pitch: number }) {
     this.yaw = this.targetYaw = view.yaw;

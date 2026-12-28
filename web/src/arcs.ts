@@ -71,6 +71,8 @@ export class Arcs {
   picked: ReadonlySet<string> | null = null;
   /** Motion is reduced: arcs appear whole and nothing travels along them. */
   still = false;
+  /** The page is paused: no arc fades and no pulse leaves. The caller stops the clock. */
+  paused = false;
 
   private readonly data = new Float32Array(MAX_ARCS * 4 * 4);
   private readonly arcs = new Map<string, Arc>();
@@ -286,7 +288,7 @@ export class Arcs {
       const rate = arc.flow.up + arc.flow.down;
       const activity = arc.alive ? Math.min(1, Math.log10(1 + rate / 300) / 4) : 0;
       arc.activity += (activity - arc.activity) * ease(0.5);
-      if (!arc.alive) arc.gone += dt;
+      if (!arc.alive && !this.paused) arc.gone += dt;
       const fade = arc.alive ? 1 : Math.max(0, 1 - arc.gone / Math.max(this.trail, 1e-3));
       arc.fade += (fade - arc.fade) * ease(arc.alive ? 0.25 : 0.6);
       const lit = this.hovered === id || (this.picked?.has(id) ?? false);
@@ -303,7 +305,7 @@ export class Arcs {
         continue;
       }
 
-      if (!this.still && arc.alive && arc.age >= GROW_TIME) this.emit(arc, dt, time);
+      if (!this.still && !this.paused && arc.alive && arc.age >= GROW_TIME) this.emit(arc, dt, time);
       this.write(arc.slot, arc, grown);
       top = Math.max(top, arc.slot + 1);
     }
@@ -342,6 +344,13 @@ export class Arcs {
       }
     }
     return best;
+  }
+
+  /** Puts the end of a host's arc in out, a little above the ground. False if it has none. */
+  endFor(id: string, out: THREE.Vector3) {
+    const arc = this.arcs.get(id);
+    if (arc) out.copy(arc.end).multiplyScalar(1.003);
+    return arc !== undefined;
   }
 
   get count() {

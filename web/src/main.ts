@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Arcs } from './arcs.ts';
+import { Callouts } from './callouts.ts';
 import { farSide } from './far-side.ts';
 import { demo } from './demo.ts';
 import { connect, type Snapshot, type Status } from './feed.ts';
@@ -12,6 +13,8 @@ import { Globe } from './globe.ts';
 import { el } from './dom.ts';
 import { Hud } from './hud.ts';
 import { reducedMotion } from './motion.ts';
+import { cornerButton, label } from './panel.ts';
+import { picture, save } from './picture.ts';
 import { Controls, type Settings } from './settings.ts';
 import { Spin } from './spin.ts';
 import { StatsPanel } from './stats.ts';
@@ -42,13 +45,19 @@ const FRAME_RADIUS = 1.3;
  */
 const FINE_LAND_HEIGHT = 0.6;
 /**
- * Frames a second while nobody touches the page, and while motion is reduced. The page may be up all
+ * Frames a second while nobody touches the page, and while motion is reduced or the page paused. It may be up all
  * day on a second screen, and half the frames cost half as much. For a while after the pointer moves
  * or a key is pressed, every frame of the screen is drawn.
  */
 const AMBIENT_FPS = 30;
 const STILL_FPS = 10;
 const ATTENTION = 3000;
+
+const icon = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const PAUSE = icon('<path d="M8.5 5.5v13M15.5 5.5v13"/>');
+const PLAY = icon('<path d="M8 5l11 7-11 7z"/>');
+const CAMERA = icon('<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/>');
 
 const app = document.getElementById('app')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -78,20 +87,27 @@ const restView = (home: { lat: number; lon: number }) => {
 const hud = new Hud(side, stage, {
   light: (ids) => (arcs.picked = ids),
   turn: (to) => spin.lookAt(restView(to)),
+  greet: (a) => callouts.show(`New: ${a.name}`, a.id),
 });
+const callouts = new Callouts(stage, (id, out) => arcs.endFor(id, out));
 /** The buttons in the top right corner, for the panels they open. */
 const corner = el('div', 'corner', stage);
+const pauseButton = cornerButton(corner, 'Pause', PAUSE);
+const pictureButton = cornerButton(corner, 'Save a picture', CAMERA);
 const stats = new StatsPanel(corner);
 
 let home: Snapshot['home'] | null = null;
 const spin = new Spin(renderer.domElement, FOV, { ...restView({ lat: 50, lon: 10 }), dist: 4 }, springs);
+
+/** Held still, to look at a moment: the traffic on the page stops, and the globe can still be turned. */
+let paused = false;
 
 const onSnapshot = (s: Snapshot) => {
   if (!home) spin.jumpTo(restView(s.home));
   home = s.home;
   globe.setHome(s.home.lon, s.home.lat);
   arcs.setHome(s.home.lon, s.home.lat);
-  arcs.sync(s);
+  if (!paused) arcs.sync(s);
   hud.snapshot(s);
   if (s.stats) stats.update(s.stats, s.t);
 };
@@ -99,7 +115,7 @@ const onSnapshot = (s: Snapshot) => {
 const onStatus = (s: Status) => {
   hud.status(s);
   // What was last heard is no longer true: let the arcs fade rather than go on pulsing.
-  if (s === 'lost') arcs.sync({ flows: [] });
+  if (s === 'lost' && !paused) arcs.sync({ flows: [] });
 };
 
 (params.has('demo') ? demo : connect)(onSnapshot, onStatus);
@@ -114,7 +130,7 @@ let glow = true;
 const apply = (s: Settings) => {
   const still = reducedMotion();
   spin.still = arcs.still = globe.still = still;
-  spin.autospin = s.autospin && !still;
+  spin.autospin = s.autospin && !still && !paused;
   arcs.trail = s.trail;
   arcs.flight = s.flight;
   arcs.dots.points.visible = s.dots;
@@ -124,6 +140,9 @@ const apply = (s: Settings) => {
 const controls = new Controls(corner, apply);
 if (params.has('noglow')) controls.set({ glow: false }, false);
 apply(controls.settings);
+
+/** When someone last did something here. */
+let attended = -Infinity;
 
 let width = 1;
 let height = 1;
@@ -140,6 +159,7 @@ const resize = () => {
   camera.updateProjectionMatrix();
   const halfFov = THREE.MathUtils.degToRad(FOV / 2);
   spin.setFramedDistance(FRAME_RADIUS / Math.sin(halfFov) / Math.min(1, camera.aspect));
+  attended = performance.now(); // a resized canvas is empty until it is drawn again
 };
 new ResizeObserver(resize).observe(stage);
 resize();
@@ -152,15 +172,39 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('pointerleave', () => (pointer = null));
 
+const pause = (on: boolean) => {
+  paused = arcs.paused = on;
+  hud.pause(on);
+  apply(controls.settings);
+  if (on) spin.stop();
+  pauseButton.innerHTML = on ? PLAY : PAUSE;
+  label(pauseButton, on ? 'Go on' : 'Pause');
+};
+pauseButton.addEventListener('click', () => pause(!paused));
+
+const savePicture = async () => {
+  const caption = hud.caption();
+  if (!caption) return;
+  render(0, clock);
+  const blob = await picture(canvas, pixelRatio, caption);
+  if (blob) save(blob, caption.file);
+  hud.tell(blob ? `Saved ${caption.file}` : 'The picture could not be saved.');
+};
+pictureButton.addEventListener('click', savePicture);
+
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // On a button or a field, Space is for that.
+  if (e.key === ' ' && !(e.target as Element).closest('button, input, a')) {
+    e.preventDefault();
+    if (!e.repeat) pause(!paused);
+  }
+  if (e.key === 'p' && !e.repeat) savePicture();
   if (e.key === 'b') controls.set({ glow: !glow });
   if (e.key === 'h' && home) spin.lookAt(restView(home));
   if (e.key === 's') stats.toggle();
 });
 
-/** When someone last did something here. */
-let attended = -Infinity;
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) {
   addEventListener(type, () => (attended = performance.now()), { capture: true, passive: true });
 }
@@ -169,11 +213,12 @@ let last = performance.now();
 let clock = 0;
 const frame = (now: number) => {
   requestAnimationFrame(frame);
-  const fps = spin.isDragging || now - attended < ATTENTION ? Infinity : reducedMotion() ? STILL_FPS : AMBIENT_FPS;
+  const fps = spin.isDragging || now - attended < ATTENTION ? Infinity : reducedMotion() || paused ? STILL_FPS : AMBIENT_FPS;
   if (now - last < 1000 / fps - 4) return; // the screen's own frames never come quite on time
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  render(dt, (clock += dt));
+  if (!paused) clock += dt;
+  render(dt, clock);
 };
 const render = (dt: number, time: number) => {
   spin.update(dt);
@@ -199,6 +244,7 @@ const render = (dt: number, time: number) => {
   canvas.className = spin.isDragging ? 'dragging' : hovered ? 'pointing' : '';
 
   arcs.update(dt, time, width, height, pixelRatio);
+  callouts.update(paused ? 0 : dt, camera, globe.group, width, height);
   globe.update(time, pixelRatio);
   if (glow) composer.render(dt);
   else renderer.render(scene, camera);

@@ -23,7 +23,11 @@ export class Chart {
   private readonly cursor: SVGElement;
   private readonly scale: HTMLElement;
   private readonly readout: HTMLElement;
+  private readonly mark: SVGElement;
   private now = 0;
+  private markAt = -Infinity;
+  /** While the page is paused, the samples that have come since; null otherwise. */
+  private waiting: Sample[] | null = null;
   /** The moment being read out, as milliseconds before now; null shows none. */
   private ago: number | null = null;
 
@@ -39,6 +43,7 @@ export class Chart {
     const series = (name: 'down' | 'up') => ({ fill: shape(this.svg, 'path', `fill ${name}`), line: shape(this.svg, 'path', `line ${name}`) });
     this.areas = { down: series('down'), up: series('up') };
     shape(this.svg, 'path', 'axis').setAttribute('d', `M0 ${H / 2}H${W}`);
+    this.mark = shape(this.svg, 'path', 'mark');
     this.cursor = shape(this.svg, 'path', 'cursor');
     const times = el('figcaption', '', figure);
     el('span', '', times, '2 min ago');
@@ -65,7 +70,25 @@ export class Chart {
     });
   }
 
+  /** Holds the chart still, and afterwards brings it up to date with what it missed. */
+  hold(on: boolean) {
+    const missed = this.waiting ?? [];
+    this.waiting = on ? [] : null;
+    for (const s of missed) this.history.push(s);
+    if (missed.length) this.advance(missed.at(-1)!.t);
+  }
+
+  /** Marks the moment the capture moved to another interface. */
+  moved(t: number) {
+    this.markAt = t;
+  }
+
   push(s: Sample) {
+    if (this.waiting) {
+      this.waiting.push(s);
+      if (this.waiting.length > SPAN / 1000) this.waiting.shift();
+      return;
+    }
     this.history.push(s);
     this.now = s.t;
     this.draw();
@@ -73,6 +96,7 @@ export class Chart {
 
   /** Moves time on with nothing to add, as while the connection is down. */
   advance(now: number) {
+    if (this.waiting) return;
     this.now = now;
     this.draw();
   }
@@ -95,6 +119,9 @@ export class Chart {
       this.areas[name].line.setAttribute('d', line);
       this.areas[name].fill.setAttribute('d', fill);
     }
+
+    const since = this.now - this.markAt;
+    this.mark.setAttribute('d', since < SPAN ? `M${((1 - since / SPAN) * W).toFixed(1)} 0V${H}` : '');
 
     const peak = (name: 'up' | 'down') => formatRate(Math.max(0, ...all.map((s) => s[name])));
     this.svg.setAttribute('aria-label', `Traffic over the last two minutes. Peak download ${peak('down')}, peak upload ${peak('up')}.`);
