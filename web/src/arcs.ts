@@ -265,6 +265,7 @@ export class Arcs {
       }
     }
 
+    let top = 0; // every slot in use is below this one
     const ease = (tau: number) => 1 - Math.exp(-dt / tau);
     flightPath.value += ((this.flight ? 1 : 0) - flightPath.value) * ease(FLIGHT_TAU);
     for (const [id, arc] of this.arcs) {
@@ -304,8 +305,11 @@ export class Arcs {
 
       if (!this.still && arc.alive && arc.age >= GROW_TIME) this.emit(arc, dt, time);
       this.write(arc.slot, arc, grown);
+      top = Math.max(top, arc.slot + 1);
     }
     this.texture.needsUpdate = true;
+    this.ribbons.geometry.setDrawRange(0, top * SEGMENTS * 6);
+    this.ends.geometry.setDrawRange(0, top);
 
     this.ribbonMaterial.uniforms.uResolution.value.set(width * pixelRatio, height * pixelRatio);
     this.ribbonMaterial.uniforms.uPixelRatio.value = pixelRatio;
