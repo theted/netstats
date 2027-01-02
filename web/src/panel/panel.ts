@@ -17,7 +17,7 @@ import { Tip } from './tip.ts';
 const NOTICE = 4000;
 
 /** What the panel asks of the globe. */
-type Globe = Pick<View, 'light' | 'outline' | 'announce' | 'place' | 'lookAt'>;
+type Globe = Pick<View, 'light' | 'held' | 'outline' | 'announce' | 'place' | 'lookAt'>;
 
 /**
  * Everything beside and over the globe: who it is, the speeds and the stream of the last two minutes, who the
@@ -232,6 +232,7 @@ export class Panel {
   private light() {
     const { lit, grouping, chosenHere } = this.list;
     this.globe.light(lit && chosenHere ? new Set(lit.row.ids) : null);
+    this.globe.held = this.list.isPointedAt;
     this.globe.outline(grouping === 'countries' ? (this.under?.row.key ?? lit?.row.key ?? null) : null);
   }
 

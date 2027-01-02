@@ -108,6 +108,11 @@ export class List {
     return this.pointed !== null || this.marked === null;
   }
 
+  /** Whether a row is under the pointer or has keyboard focus. */
+  get isPointedAt() {
+    return this.pointed !== null;
+  }
+
   /** A row by its key, also one further down than the list goes. */
   find(key: string) {
     return this.all.find((r) => r.key === key);

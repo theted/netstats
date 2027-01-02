@@ -95,6 +95,8 @@ export class View {
   private height = 1;
   private readonly at = new THREE.Vector3();
   private pointer: { x: number; y: number } | null = null;
+  /** Something is pointed at beside the globe that is shown on it. */
+  held = false;
   /** When someone last did something here. */
   private attended = -Infinity;
   private last = performance.now();
@@ -258,6 +260,7 @@ export class View {
   draw(dt = 0) {
     const { arcs, camera, globe, height, pixelRatio, pointer, spin, width } = this;
     if (!this.paused) this.clock += dt;
+    spin.held = this.held || arcs.hovered !== null;
     spin.update(dt);
     globe.group.rotation.set(spin.pitch, spin.yaw, 0);
     // Up close the near plane comes down with the camera, or it would cut into the ground, and the

@@ -19,7 +19,8 @@ one arc per host, with pulses for the traffic.
   measured, as while the tab was hidden or the connection was down.
 - The list sums the traffic by **country**, **network** (the domain a host name belongs to) or
   **host**. Point at a row to see where it is, and click it to turn the globe there. It works the
-  other way round too: point at a country or a host on the globe, and its row lights up.
+  other way round too: point at a country or a host on the globe, and its row lights up. The globe
+  stops turning while you point.
 - **Since** you opened the page: what has been moved, the busiest moment and who made up most of it,
   and the latest bursts and newcomers. A burst is a moment well above what is usual. It all goes when
   you close the page.

@@ -89,6 +89,8 @@ export class Spin {
   dist: number;
   /** Whether the globe turns by itself when left alone. Switching it eases the spin in or out. */
   autospin = true;
+  /** Something is pointed at: the spin eases to a stop, so that it doesn't slide from under the pointer. */
+  held = false;
   /** Motion is reduced: a turn to a new view is made at once. */
   still = false;
 
@@ -224,7 +226,7 @@ export class Spin {
   }
 
   private get idleSpin() {
-    return this.autospin ? IDLE_SPIN * Math.min(1, (this.dist - 1) / SPIN_HEIGHT) : 0;
+    return this.autospin && !this.held ? IDLE_SPIN * Math.min(1, (this.dist - 1) / SPIN_HEIGHT) : 0;
   }
 
   private hit(x: number, y: number, dist: number) {
