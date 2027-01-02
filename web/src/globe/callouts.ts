@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { el } from './dom.ts';
+import { el } from '../dom.ts';
 
 /** How long a callout stays, in seconds, and the most shown at once. */
 const STAY = 7;

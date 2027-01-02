@@ -4,7 +4,7 @@ import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { lonLatToVec3 } from './geo.ts';
 import { landTexture, type World } from './land.ts';
 import { subsolar } from './sun.ts';
-import { ACCENT } from './theme.ts';
+import { ACCENT } from '../theme.ts';
 
 /**
  * The globe itself: an earth lit by the sun as it stands now, so one side is in daylight and the

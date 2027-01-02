@@ -1,4 +1,4 @@
-import { el } from './dom.ts';
+import { el } from '../dom.ts';
 
 /** A button in the top right corner. */
 export const cornerButton = (corner: HTMLElement, title: string, icon: string) => {

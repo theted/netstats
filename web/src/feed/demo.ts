@@ -1,5 +1,5 @@
 import type { Flow, Snapshot, Stats, Status } from './feed.ts';
-import { kmBetween } from './geo.ts';
+import { kmBetween } from '../globe/geo.ts';
 
 interface DemoHost {
   city: string;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { Flow } from './feed.ts';
+import type { Flow } from '../feed/feed.ts';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
-import { ACCENT } from './theme.ts';
+import { ACCENT } from '../theme.ts';
 
 /** Most places kept; past this the oldest dot is reused. */
 const MAX_DOTS = 8192;

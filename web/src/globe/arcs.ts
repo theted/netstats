@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import type { Flow, Snapshot } from './feed.ts';
+import type { Flow, Snapshot } from '../feed/feed.ts';
 import { hash01, lonLatToVec3 } from './geo.ts';
 import { ARC_GLSL, flightPath } from './arc-shader.ts';
 import { Dots } from './dots.ts';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { Pulses } from './pulses.ts';
 import { arcWidth } from './scale.ts';
-import { ACCENT, DOWN_COLOR, UP_COLOR } from './theme.ts';
+import { ACCENT, DOWN_COLOR, UP_COLOR } from '../theme.ts';
 
 /** How solid an arc is at rest. Its colour says which way most of its traffic goes. */
 const ARC_OPACITY = 0.72;

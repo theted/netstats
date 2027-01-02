@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { el } from './dom.ts';
-import { onMotionChange, reducedMotion } from './motion.ts';
+import { el } from '../dom.ts';
+import { onMotionChange, reducedMotion } from '../motion.ts';
 import { cornerPanel } from './panel.ts';
-import { DEFAULT_THEME, THEMES, type ThemeName } from './theme.ts';
+import { DEFAULT_THEME, THEMES, type ThemeName } from '../theme.ts';
 
 export interface Settings {
   /** The globe turns by itself when left alone. */

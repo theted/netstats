@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARC_GLSL, flightPath } from './arc-shader.ts';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
-import { DOWN_COLOR, UP_COLOR } from './theme.ts';
+import { DOWN_COLOR, UP_COLOR } from '../theme.ts';
 
 /** How many pulses can be in flight at once; past that, each new one takes the place of another. */
 const POOL = 4096;

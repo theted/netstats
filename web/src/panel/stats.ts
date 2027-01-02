@@ -1,5 +1,5 @@
-import type { Stats } from './feed.ts';
-import { countryName, el, formatBytes, formatRate } from './dom.ts';
+import type { Stats } from '../feed/feed.ts';
+import { countryName, el, formatBytes, formatRate } from '../dom.ts';
 import { cornerPanel } from './panel.ts';
 
 const BARS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V6M17 16V9"/></svg>`;

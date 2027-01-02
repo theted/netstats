@@ -1,5 +1,5 @@
-import { el, formatRate } from './dom.ts';
-import { ceiling, History, SPAN, type Sample } from './history.ts';
+import { el, formatRate } from '../dom.ts';
+import { ceiling, History, SPAN, type Sample } from '../feed/history.ts';
 
 const W = 300;
 const H = 96;

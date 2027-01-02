@@ -1,6 +1,6 @@
-import { el, formatBytes, formatRate, setText } from './dom.ts';
-import type { Grouping } from './rank.ts';
-import type { Arrival, Session } from './session.ts';
+import { el, formatBytes, formatRate, setText } from '../dom.ts';
+import type { Grouping } from '../feed/rank.ts';
+import type { Arrival, Session } from '../feed/session.ts';
 
 /** How many arrivals the section lists. */
 const LISTED = 3;

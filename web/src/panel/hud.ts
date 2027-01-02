@@ -1,10 +1,10 @@
 import { Chart } from './chart.ts';
-import { countryName, el, formatRate, setText } from './dom.ts';
-import type { Flow, Snapshot, Status } from './feed.ts';
+import { countryName, el, formatRate, setText } from '../dom.ts';
+import type { Flow, Snapshot, Status } from '../feed/feed.ts';
 import type { Caption } from './picture.ts';
-import { flowName, rank, type Grouping, type Row } from './rank.ts';
-import { arcWidth, LEGEND_RATES } from './scale.ts';
-import { Session, type Arrival } from './session.ts';
+import { flowName, rank, type Grouping, type Row } from '../feed/rank.ts';
+import { arcWidth, LEGEND_RATES } from '../globe/scale.ts';
+import { Session, type Arrival } from '../feed/session.ts';
 import { clockTime, Visit } from './visit.ts';
 
 /** Most rows the list shows. */
