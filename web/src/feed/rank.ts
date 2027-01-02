@@ -64,7 +64,7 @@ export const rank = (flows: Flow[], by: Grouping, country: (cc: string) => strin
 };
 
 /** A row takes another's place once it is this many times as busy. */
-const CLEARLY = 1.25;
+const CLEARLY = 1.1;
 
 /**
  * Ranked rows in an order close to the one before, so that two that are about as busy don't trade places

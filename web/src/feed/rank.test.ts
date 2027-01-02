@@ -23,7 +23,7 @@ test('a row takes another\'s place only when it is clearly ahead', () => {
     settle(rank(Object.entries(rates).map(([cc, rate]) => flow(cc, cc, rate)), 'countries', (cc) => cc), before).map((r) => r.key).join(' ');
   assert.equal(order({ A: 100, B: 110, C: 50 }, ['A', 'B', 'C']), 'A B C');
   assert.equal(order({ A: 100, B: 130, C: 50 }, ['A', 'B', 'C']), 'B A C');
-  assert.equal(order({ A: 100, B: 120, C: 130 }, ['A', 'B', 'C']), 'C A B', 'past one it is not clearly ahead of');
+  assert.equal(order({ A: 100, B: 108, C: 115 }, ['A', 'B', 'C']), 'C A B', 'past one it is not clearly ahead of');
   assert.equal(order({ A: 100, B: 90, C: 500 }, ['A', 'B', 'C']), 'C A B');
   assert.equal(order({ A: 100, B: 90, D: 95 }, ['A', 'B', 'C']), 'A B D', 'a new one comes in below its equals');
   assert.equal(order({ A: 3, B: 9, C: 5 }, []), 'B C A');

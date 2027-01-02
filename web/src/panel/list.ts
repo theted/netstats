@@ -15,8 +15,8 @@ const REST = 25;
 
 /** Time constant, in seconds, of a row and its bar going to where they should be. */
 const EASE = 0.08;
-/** A bar this close to its length, as a share of the list's width, is there: less than a pixel. */
-const THERE = 0.003;
+/** A bar this close to its length, as a share of the list's width, takes the rest in one step: some three pixels. */
+const THERE = 0.01;
 
 const GROUPS: Record<Grouping, [one: string, many: string]> = {
   countries: ['country', 'countries'],
@@ -150,7 +150,7 @@ export class List {
     const part = reducedMotion() ? 1 : 1 - Math.exp(-dt / EASE);
     for (const v of this.rows.values()) {
       if (v.off) {
-        v.off = Math.abs(v.off) < 0.5 || part === 1 ? 0 : v.off * (1 - part);
+        v.off = Math.abs(v.off) < 1 || part === 1 ? 0 : v.off * (1 - part);
         v.li.style.transform = v.off ? `translateY(${v.off.toFixed(1)}px)` : '';
       }
       const [down, up] = [v.toDown - v.down, v.toUp - v.up];
