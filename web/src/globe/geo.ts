@@ -11,6 +11,12 @@ export const lonLatToVec3 = (lon: number, lat: number, radius: number, out = new
   return out.set(-radius * Math.cos(phi) * s, radius * Math.cos(theta), radius * Math.sin(phi) * s);
 };
 
+/** The place under a point of the unit sphere: lonLatToVec3 the other way round. */
+export const vec3ToLonLat = ([x, y, z]: readonly [number, number, number]) => {
+  const lon = (Math.atan2(z, -x) * 180) / Math.PI - 180;
+  return { lon: lon < -180 ? lon + 360 : lon, lat: (Math.asin(Math.min(1, Math.max(-1, y))) * 180) / Math.PI };
+};
+
 /**
  * The globe rotation (yaw about +Y, then pitch about +X, as `Euler(pitch, yaw, 0, 'XYZ')`) that
  * turns a lon/lat to face a camera on +Z.
