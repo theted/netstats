@@ -29,6 +29,7 @@ export interface Picks {
  * is set with textContent: host names come off the wire and are not to be trusted as markup.
  */
 export class Hud {
+  private readonly picks: Picks;
   private readonly side: HTMLElement;
   private readonly where: HTMLElement;
   private readonly state: HTMLElement;
@@ -62,11 +63,8 @@ export class Hud {
   /** A passing message, and when it goes. */
   private notice = { text: '', until: 0 };
 
-  constructor(
-    side: HTMLElement,
-    stage: HTMLElement,
-    private readonly picks: Picks,
-  ) {
+  constructor(side: HTMLElement, stage: HTMLElement, picks: Picks) {
+    this.picks = picks;
     this.side = side;
     const header = el('header', '', side);
     el('h1', '', header, 'netstats');

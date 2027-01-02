@@ -13,6 +13,7 @@ const MAX_DOTS = 8192;
  */
 export class Dots {
   readonly points: THREE.Points;
+  private readonly place: (flow: Flow, out: THREE.Vector3) => THREE.Vector3;
   private readonly position: THREE.BufferAttribute;
   private readonly material: THREE.ShaderMaterial;
   private readonly flows: Flow[] = [];
@@ -20,7 +21,8 @@ export class Dots {
   private cursor = 0;
 
   /** place puts a host where its arc ends, so a dot sits under the arc's end while both show. */
-  constructor(private readonly place: (flow: Flow, out: THREE.Vector3) => THREE.Vector3) {
+  constructor(place: (flow: Flow, out: THREE.Vector3) => THREE.Vector3) {
+    this.place = place;
     this.position = new THREE.BufferAttribute(new Float32Array(MAX_DOTS * 3), 3);
     this.position.setUsage(THREE.DynamicDrawUsage);
     const g = new THREE.BufferGeometry().setAttribute('position', this.position);

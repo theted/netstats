@@ -7,14 +7,16 @@ const MOST = 3;
 
 /** Names put on the globe for a moment, beside the end of an arc. */
 export class Callouts {
+  private readonly stage: HTMLElement;
+  private readonly where: (id: string, out: THREE.Vector3) => boolean;
   private readonly shown: { label: HTMLElement; id: string; left: number }[] = [];
   private readonly at = new THREE.Vector3();
 
   /** where puts the end of a host's arc in out, or reports false when it has none. */
-  constructor(
-    private readonly stage: HTMLElement,
-    private readonly where: (id: string, out: THREE.Vector3) => boolean,
-  ) {}
+  constructor(stage: HTMLElement, where: (id: string, out: THREE.Vector3) => boolean) {
+    this.stage = stage;
+    this.where = where;
+  }
 
   show(text: string, id: string) {
     if (this.shown.length === MOST) this.shown.shift()!.label.remove();

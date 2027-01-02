@@ -131,6 +131,7 @@ export const demo = (onSnapshot: (s: Snapshot) => void, onStatus: (s: Status) =>
 
 /** Running totals of the made-up traffic, kept as the collector keeps its own. */
 class DemoTally {
+  private readonly home: { lat: number; lon: number };
   private readonly since = Date.now();
   /** A made-up machine, up for three days, which moved this much before the page opened. */
   private readonly boot = this.since - 3.2 * 86400e3;
@@ -144,7 +145,9 @@ class DemoTally {
   private readonly services = new Map<string, Stats['services'][number]>();
   private farthest: Stats['farthest'];
 
-  constructor(private readonly home: { lat: number; lon: number }) {}
+  constructor(home: { lat: number; lon: number }) {
+    this.home = home;
+  }
 
   record(flows: Flow[]) {
     let up = 0;

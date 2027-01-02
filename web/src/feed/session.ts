@@ -37,7 +37,6 @@ export class Session {
   private readonly seen: Record<Grouping, Set<string>> = { countries: new Set(), networks: new Set(), hosts: new Set() };
   /** Where the collector's own totals stood when this page began counting them. */
   private base: { since: number; up: number; down: number } | null = null;
-
   private readonly country: (cc: string) => string;
 
   constructor(country: (cc: string) => string) {

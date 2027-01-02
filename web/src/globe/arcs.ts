@@ -1,21 +1,18 @@
 import * as THREE from 'three';
 import type { Flow, Snapshot } from '../feed/feed.ts';
 import { hash01, lonLatToVec3 } from './geo.ts';
-import { ARC_GLSL, flightPath } from './arc-shader.ts';
+import { endMaterial, ribbonGeometry, ribbonMaterial, SEGMENTS } from './arc-materials.ts';
+import { flightPath } from './arc-shader.ts';
 import { Dots } from './dots.ts';
-import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { Pulses } from './pulses.ts';
 import { arcWidth } from './scale.ts';
-import { ACCENT, DOWN_COLOR, UP_COLOR } from '../theme.ts';
+import { clamp } from '../math.ts';
 
-/** How solid an arc is at rest. Its colour says which way most of its traffic goes. */
-const ARC_OPACITY = 0.72;
 /** What is left of the other arcs while a row of the list picks some out. */
 const UNPICKED = 0.1;
 
 /** Arc slots. The collector sends at most 300 flows; the rest is room for arcs fading out. */
-export const MAX_ARCS = 512;
-const SEGMENTS = 64;
+const MAX_ARCS = 512;
 /** A freed slot rests this long before reuse, so no pulse still in flight jumps to a new arc. */
 const SLOT_COOLDOWN = 5;
 /** Seconds for an arc to draw itself out from home. */
@@ -25,7 +22,6 @@ const LIFT_K = 40;
 const LIFT_D = 5;
 /** Time constant, in seconds, of the change between bows and flight paths. */
 const FLIGHT_TAU = 0.3;
-
 
 interface Arc {
   slot: number;
@@ -74,6 +70,7 @@ export class Arcs {
   /** The page is paused: no arc fades and no pulse leaves. The caller stops the clock. */
   paused = false;
 
+  private readonly springs: boolean;
   private readonly data = new Float32Array(MAX_ARCS * 4 * 4);
   private readonly arcs = new Map<string, Arc>();
   private readonly free: number[] = [];
@@ -84,7 +81,8 @@ export class Arcs {
   private readonly endMaterial: THREE.ShaderMaterial;
 
   /** springs: a new arc's height overshoots and settles, rather than rising as the arc draws out. */
-  constructor(private readonly springs: boolean) {
+  constructor(springs: boolean) {
+    this.springs = springs;
     for (let i = MAX_ARCS - 1; i >= 0; i--) this.free.push(i);
     this.texture = new THREE.DataTexture(this.data, MAX_ARCS, 4, THREE.RGBAFormat, THREE.FloatType);
     this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter;
@@ -92,117 +90,12 @@ export class Arcs {
     this.pulses = new Pulses(this.texture);
     this.dots = new Dots((flow, out) => this.endOf(flow, out));
 
-    this.ribbonMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uArcs: { value: this.texture },
-        uResolution: { value: new THREE.Vector2(1, 1) },
-        uPixelRatio: { value: 1 },
-        uUp: { value: UP_COLOR },
-        uDown: { value: DOWN_COLOR },
-        uOpacity: { value: ARC_OPACITY },
-        uFarSide: farSide,
-        uFlight: flightPath,
-      },
-      vertexShader: /* glsl */ `
-        ${ARC_GLSL}
-        ${FAR_SIDE_GLSL}
-        // position packs (slot, t, side) rather than a point: the shader makes the point.
-        uniform vec2 uResolution;
-        uniform float uPixelRatio;
-        varying float vSide;
-        varying float vHalf;
-        varying float vShare;
-        varying float vAlpha;
-        varying float vHighlight;
-        varying float vShade;
-        void main() {
-          int i = int(position.x + 0.5);
-          vec4 meta = arcMeta(i);
-          if (meta.y < 0.002) {
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // every vertex of the slot lands here: nothing drawn
-            return;
-          }
-          // Vertices past the drawn fraction pile up on its end, so the arc grows out from home.
-          float t = min(position.y, meta.x);
-          float dt = 1.0 / ${SEGMENTS}.0;
-          float t2 = t + dt <= 1.0 ? t + dt : t - dt;
-          mat4 mvp = projectionMatrix * modelViewMatrix;
-          vec3 p = arcPoint(i, t);
-          vec4 c = mvp * vec4(p, 1.0);
-          vec4 c2 = mvp * vec4(arcPoint(i, t2), 1.0);
-          vec2 d = (c2.xy / c2.w - c.xy / c.w) * uResolution * sign(t2 - t);
-          vec2 dir = length(d) > 1e-6 ? normalize(d) : vec2(1.0, 0.0);
-          vec4 style = arcStyle(i);
-          // Half the width, and a pixel to soften the edge in.
-          vHalf = (style.x * 0.5 + meta.z) * uPixelRatio + 1.0;
-          vShare = style.y;
-          c.xy += vec2(-dir.y, dir.x) * position.z * vHalf / uResolution * 2.0 * c.w;
-          gl_Position = c;
-          vSide = position.z;
-          vAlpha = meta.y;
-          vHighlight = meta.z;
-          vShade = farSideShade(p);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uUp;
-        uniform vec3 uDown;
-        uniform float uOpacity;
-        varying float vHalf;
-        varying float vShare;
-        varying float vSide;
-        varying float vAlpha;
-        varying float vHighlight;
-        varying float vShade;
-        void main() {
-          float edge = clamp((1.0 - abs(vSide)) * vHalf, 0.0, 1.0);
-          float a = edge * vAlpha * vShade * mix(uOpacity, 1.0, vHighlight);
-          gl_FragColor = vec4(mix(uDown, uUp, smoothstep(0.35, 0.65, vShare)), a);
-          #include <colorspace_fragment>
-        }`,
-      // The ribbon is built in screen space, so its winding depends on which way the arc runs.
-      side: THREE.DoubleSide,
-      transparent: true,
-      depthWrite: false,
-    });
-    this.ribbons = new THREE.Mesh(ribbonGeometry(), this.ribbonMaterial);
+    this.ribbonMaterial = ribbonMaterial(this.texture);
+    this.ribbons = new THREE.Mesh(ribbonGeometry(MAX_ARCS), this.ribbonMaterial);
     this.ribbons.frustumCulled = false;
     this.ribbons.renderOrder = 2;
 
-    this.endMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uArcs: { value: this.texture },
-        uPixelRatio: { value: 1 },
-        uColor: { value: ACCENT },
-        uFarSide: farSide,
-        uFlight: flightPath,
-      },
-      vertexShader: /* glsl */ `
-        ${ARC_GLSL}
-        ${FAR_SIDE_GLSL}
-        uniform float uPixelRatio;
-        varying float vAlpha;
-        void main() {
-          int i = int(position.x + 0.5);
-          vec4 meta = arcMeta(i);
-          vec3 end = texelFetch(uArcs, ivec2(i, 1), 0).xyz * 1.003;
-          vAlpha = meta.y * smoothstep(0.85, 1.0, meta.x) * (0.6 + 0.6 * meta.z) * farSideShade(end);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(end, 1.0);
-          gl_PointSize = vAlpha < 0.002 ? 0.0 : (5.0 + 7.0 * meta.w + 6.0 * meta.z) * uPixelRatio;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        varying float vAlpha;
-        void main() {
-          float r = length(gl_PointCoord - 0.5) * 2.0;
-          float a = exp(-r * r * 7.0) * vAlpha;
-          if (a < 0.003) discard;
-          gl_FragColor = vec4(uColor, a);
-          #include <colorspace_fragment>
-        }`,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
+    this.endMaterial = endMaterial(this.texture);
     const slots = new Float32Array(MAX_ARCS * 3);
     for (let i = 0; i < MAX_ARCS; i++) slots[i * 3] = i;
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(slots, 3));
@@ -353,10 +246,6 @@ export class Arcs {
     return arc !== undefined;
   }
 
-  get count() {
-    return this.arcs.size;
-  }
-
   /** Spawns this frame's pulses: more of them, and fatter, the busier the host. */
   private emit(arc: Arc, dt: number, time: number) {
     const duration = arc.flow.rtt
@@ -438,42 +327,7 @@ export class Arcs {
 }
 
 /** Pulse rate grows with the log of throughput: about 1/s at 1.5 kB/s, 3/s at 150 kB/s. */
-const pulsesPerSecond = (bytesPerSec: number) => {
-  return bytesPerSec < 150 ? 0 : Math.min(7, 1.1 * Math.log10(bytesPerSec / 150));
-};
+const pulsesPerSecond = (bytesPerSec: number) => (bytesPerSec < 150 ? 0 : Math.min(7, 1.1 * Math.log10(bytesPerSec / 150)));
 
 /** Half-width of a pulse in CSS pixels. */
-const pulseSize = (bytesPerSec: number) => {
-  return 1.7 + 0.4 * Math.log10(1 + bytesPerSec / 1000);
-};
-
-const ribbonGeometry = () => {
-  const perSlot = (SEGMENTS + 1) * 2;
-  const pos = new Float32Array(MAX_ARCS * perSlot * 3);
-  const index = new Uint32Array(MAX_ARCS * SEGMENTS * 6);
-  let v = 0;
-  let k = 0;
-  for (let slot = 0; slot < MAX_ARCS; slot++) {
-    const base = slot * perSlot;
-    for (let j = 0; j <= SEGMENTS; j++) {
-      for (const side of [-1, 1]) {
-        pos[v++] = slot;
-        pos[v++] = j / SEGMENTS;
-        pos[v++] = side;
-      }
-      if (j < SEGMENTS) {
-        const a = base + j * 2;
-        index.set([a, a + 1, a + 2, a + 2, a + 1, a + 3], k);
-        k += 6;
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
-  return g;
-};
-
-const clamp = (v: number, lo: number, hi: number) => {
-  return Math.min(hi, Math.max(lo, v));
-};
+const pulseSize = (bytesPerSec: number) => 1.7 + 0.4 * Math.log10(1 + bytesPerSec / 1000);

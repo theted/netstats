@@ -15,9 +15,7 @@ export const lonLatToVec3 = (lon: number, lat: number, radius: number, out = new
  * The globe rotation (yaw about +Y, then pitch about +X, as `Euler(pitch, yaw, 0, 'XYZ')`) that
  * turns a lon/lat to face a camera on +Z.
  */
-export const facing = (lon: number, lat: number): { yaw: number; pitch: number } => {
-  return { yaw: Math.PI / 2 - ((lon + 180) * Math.PI) / 180, pitch: (lat * Math.PI) / 180 };
-};
+export const facing = (lon: number, lat: number) => ({ yaw: Math.PI / 2 - ((lon + 180) * Math.PI) / 180, pitch: (lat * Math.PI) / 180 });
 
 /** A stable pseudo-random number in [0, 1) for a string, so a host keeps its jitter across frames. */
 export const hash01 = (s: string, salt = 0): number => {
@@ -35,6 +33,5 @@ export const hash01 = (s: string, salt = 0): number => {
 const EARTH_KM = 6371;
 
 /** Great-circle distance in km: the shortest way round the globe, as a plane would fly it. */
-export const kmBetween = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) => {
-  return lonLatToVec3(a.lon, a.lat, 1).angleTo(lonLatToVec3(b.lon, b.lat, 1)) * EARTH_KM;
-};
+export const kmBetween = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
+  lonLatToVec3(a.lon, a.lat, 1).angleTo(lonLatToVec3(b.lon, b.lat, 1)) * EARTH_KM;

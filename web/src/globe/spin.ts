@@ -1,3 +1,6 @@
+import { clamp } from '../math.ts';
+import { hitSphere, toGlobe, turnTo, type Vec3 } from './sphere.ts';
+
 /**
  * The globe's rotation and zoom.
  *
@@ -14,6 +17,7 @@
  * The wheel zooms toward the point under the cursor, as a map does, so a city can be zoomed into
  * from the whole globe.
  */
+
 
 /** Idle spin in radians per second: one turn every two minutes. */
 const IDLE_SPIN = 0.052;
@@ -36,8 +40,8 @@ const PITCH_HARD = 1.52;
  * Zoom stops, as camera distance from the centre (the globe's radius is 1), and the spring that
  * holds them. At the closest the view is about 230 km tall: a city and the country around it.
  */
-export const DIST_MIN = 1.05;
-export const DIST_MAX = 9;
+const DIST_MIN = 1.05;
+const DIST_MAX = 9;
 const ZOOM_K = 70;
 const ZOOM_D = 11;
 /**
@@ -70,8 +74,6 @@ interface Sample {
   pitch: number;
 }
 
-type Vec3 = [number, number, number];
-
 /** A point of the globe kept under the cursor while a zoom eases in. */
 interface Anchor {
   /** The point, in the globe's own frame. */
@@ -89,6 +91,10 @@ export class Spin {
   autospin = true;
   /** Motion is reduced: a turn to a new view is made at once. */
   still = false;
+
+  private readonly el: HTMLElement;
+  private readonly fov: number;
+  private readonly springs: boolean;
 
   private yawVel = 0;
   private pitchVel = 0;
@@ -109,12 +115,10 @@ export class Spin {
   private glide: Glide | null = null;
   private anchor: Anchor | null = null;
 
-  constructor(
-    private readonly el: HTMLElement,
-    private readonly fov: number,
-    view: { yaw: number; pitch: number; dist: number },
-    private readonly springs: boolean,
-  ) {
+  constructor(el: HTMLElement, fov: number, view: { yaw: number; pitch: number; dist: number }, springs: boolean) {
+    this.el = el;
+    this.fov = fov;
+    this.springs = springs;
     this.yaw = this.targetYaw = view.yaw;
     this.pitch = this.targetPitch = this.restPitch = view.pitch;
     this.dist = this.targetDist = view.dist;
@@ -223,21 +227,8 @@ export class Spin {
     return this.autospin ? IDLE_SPIN * Math.min(1, (this.dist - 1) / SPIN_HEIGHT) : 0;
   }
 
-  /**
-   * Where the ray through a point of the screen, in normalised device coordinates, first meets the
-   * globe, with the camera at dist. The camera sits on +Z looking at the centre, so its frame is
-   * the world's. Null if the ray misses.
-   */
-  private hit(x: number, y: number, dist: number): Vec3 | null {
-    const t = Math.tan(((this.fov / 2) * Math.PI) / 180);
-    const aspect = this.el.clientWidth / Math.max(this.el.clientHeight, 1);
-    const d: Vec3 = [x * t * aspect, y * t, -1];
-    const n = Math.hypot(...d);
-    const b = (dist * d[2]) / n;
-    const disc = b * b - dist * dist + 1;
-    if (disc < 0) return null;
-    const s = (-b - Math.sqrt(disc)) / n;
-    return [d[0] * s, d[1] * s, dist + d[2] * s];
+  private hit(x: number, y: number, dist: number) {
+    return hitSphere(x, y, dist, this.fov, this.el.clientWidth / Math.max(this.el.clientHeight, 1));
   }
 
   /** Turns the globe so the anchor's point is under its cursor again, with the camera at dist. */
@@ -294,7 +285,7 @@ export class Spin {
     this.dragging = false;
     const first = this.samples[0];
     const span = this.clock - first.t;
-    if (span > 1e-3 && this.clock - this.samples[this.samples.length - 1].t < FLING_WINDOW) {
+    if (span > 1e-3 && this.clock - this.samples.at(-1)!.t < FLING_WINDOW) {
       this.targetYawVel = clamp((this.targetYaw - first.yaw) / span, -MAX_FLING, MAX_FLING);
       this.pitchVel += clamp((this.targetPitch - first.pitch) / span, -MAX_FLING, MAX_FLING) * 0.5;
     } else {
@@ -337,54 +328,3 @@ export class Spin {
     }
   };
 }
-
-/**
- * A point in view back in the globe's own frame. The globe is turned by Euler(pitch, yaw, 0), which
- * is the pitch about X applied after the yaw about Y; this undoes both.
- */
-const toGlobe = ([x, y, z]: Vec3, yaw: number, pitch: number): Vec3 => {
-  const cp = Math.cos(pitch);
-  const sp = Math.sin(pitch);
-  const y1 = y * cp + z * sp;
-  const z1 = -y * sp + z * cp;
-  const cy = Math.cos(yaw);
-  const sy = Math.sin(yaw);
-  return [x * cy - z1 * sy, y1, x * sy + z1 * cy];
-};
-
-/**
- * The yaw and pitch that turn point p of the globe to point q in view, nearest the given ones.
- * The yaw has to bring p's x to q's x, since the pitch leaves x alone; that leaves two choices,
- * and the pitch then follows from each. Null if no yaw can, which happens only near the poles.
- */
-const turnTo = (p: Vec3, q: Vec3, yaw: number, pitch: number) => {
-  const rho = Math.hypot(p[0], p[2]);
-  if (rho < 1e-9 || Math.abs(q[0]) > rho) return null;
-  const alpha = Math.atan2(p[2], p[0]);
-  const spread = Math.acos(q[0] / rho);
-  let best: { yaw: number; pitch: number } | null = null;
-  let cost = Infinity;
-  for (const theta of [alpha - spread, alpha + spread]) {
-    // Ry(theta) maps p's x to rho·cos(alpha - theta) = q's x; its z is what the pitch then turns.
-    const rz = -p[0] * Math.sin(theta) + p[2] * Math.cos(theta);
-    const turn = {
-      yaw: yaw + wrap(theta - yaw),
-      pitch: wrap(Math.atan2(q[2], q[1]) - Math.atan2(rz, p[1])),
-    };
-    const c = Math.abs(turn.yaw - yaw) + Math.abs(turn.pitch - pitch);
-    if (c < cost) {
-      cost = c;
-      best = turn;
-    }
-  }
-  return best;
-};
-
-/** An angle brought into (-π, π]. */
-const wrap = (a: number) => {
-  return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-};
-
-const clamp = (v: number, lo: number, hi: number) => {
-  return Math.min(hi, Math.max(lo, v));
-};
