@@ -41,7 +41,7 @@ const REMEMBERED = 20_000;
 const USUAL = 30;
 const KNOWN = 8;
 /** A burst is this many times the usual, and at least this much more of it, in bytes a second. */
-const TIMES = 3;
+const TIMES = 2.5;
 const MORE = 50_000;
 /** What goes on for longer than this, in milliseconds, is the new usual. */
 const LONGEST = 30_000;
