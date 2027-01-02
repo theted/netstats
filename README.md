@@ -5,23 +5,30 @@ the bytes going to and from each remote host, and places each host on the map wi
 database. It streams a snapshot to the browser over Server-Sent Events, and a three.js page draws
 one arc per host, with pulses for the traffic.
 
-![The page in public mode: on the left the download and upload rates, their last two minutes, the busiest countries and what has been moved since the page opened; on the right a globe lit by the sun as it stands now, with arcs from Stockholm to hosts around the world, one of them labelled New: Kenya](docs/screenshot.webp)
+![The page in public mode. On the left the busiest countries, each with a bar for its traffic, and what has happened since the page opened. Beside them the last two minutes as a stream down the page, blue for downloads on one side and orange for uploads on the other, with new countries and a burst written at their moment, and the two speeds on top. On the right a globe lit by the sun as it stands now, with arcs from Stockholm to hosts around the world.](docs/screenshot.webp)
 
 ## Reading the page
 
 - An arc's **width** grows with the log of its host's traffic, and its **colour** says which way most
   of it goes. Pulses take longer to reach hosts with a longer round trip.
 - The **lit side** of the earth is in daylight now.
+- The **stream** between the list and the globe is the last two minutes, with the speeds right now on
+  top: downloads swell toward the list, uploads toward the globe, and a new country or a burst is
+  written at its moment. The scale is a square root, so that small traffic shows beside large; the
+  thin lines give the measure. Point at the stream to read off a moment. A gap means nothing was
+  measured, as while the tab was hidden or the connection was down.
 - The list sums the traffic by **country**, **network** (the domain a host name belongs to) or
-  **host**. Point at a row to light its arcs; click it to turn the globe there.
-- The chart shows the last two minutes: downloads above the line, uploads below, on one scale. A gap
-  means nothing was measured, as while the tab was hidden or the connection was down.
+  **host**. Point at a row to see where it is, and click it to turn the globe there. It works the
+  other way round too: point at a country or a host on the globe, and its row lights up. The globe
+  stops turning while you point.
 - **Since** you opened the page: what has been moved, the busiest moment and who made up most of it,
-  and the newest countries, networks or hosts, whichever the list shows. A country seen for the first
-  time is also named on the globe. It all goes when you close the page.
-- **Space** holds the page still so you can look at a moment, and the chart catches up afterwards.
-  **P** saves the globe as a PNG, with its rates and the time but no names or addresses.
-- With the system set to reduce motion, the globe holds still and no pulses run.
+  and the latest bursts and newcomers. A burst is a moment well above what is usual. It all goes when
+  you close the page.
+- On a phone the globe comes first, the stream runs across the page, and the list scrolls below it.
+- **Space** holds the page still so you can look at a moment, and the stream catches up afterwards.
+  **P** saves the globe as a PNG, with its rates and the time but no names or addresses. **?** says
+  how to read the page and lists the keys.
+- With the system set to reduce motion, the globe holds still, no pulses run, and nothing slides.
 - The page draws 30 frames a second while nobody touches it, and every frame of the screen when
   someone does. In a hidden tab it draws nothing and closes its stream.
 
@@ -66,7 +73,7 @@ first, then after longer pauses up to 30 seconds, or as soon as there is a netwo
 
 URL switches: `?demo`, `?springs` (springy controls), `?solid` (hides the arcs behind the globe), `?noglow`.
 
-The cog opens the settings, kept in the browser: among them the colours and
+The sliders in the corner open the settings, kept in the browser: among them the colours and
 **flight paths**, which fly each arc low along the shortest route, climbing out and coming down
 like a plane, instead of bowing up off the globe. The bars beside it, or `s`, open the **stats**:
 

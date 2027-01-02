@@ -1,0 +1,339 @@
+/* The last two minutes of traffic between the list and the globe, and at its head the speeds right now. */
+.speeds {
+  grid-area: speeds;
+  z-index: 1;
+  display: flex;
+  width: calc(2 * var(--half));
+  padding: 22px 0 16px;
+  pointer-events: none;
+
+  > div {
+    display: grid;
+    grid-template: 'figure figure' auto 'unit way' auto / 1fr auto;
+    align-content: start;
+    flex: 1 0 0;
+    padding: 0 10px;
+  }
+
+  /* Each side is set from the middle out, so a figure that grows or shrinks moves nothing else. */
+  .down {
+    text-align: right;
+  }
+
+  .up {
+    grid-template-columns: auto 1fr;
+  }
+
+  dd {
+    display: contents;
+  }
+
+  dt {
+    grid-area: way;
+    white-space: pre;
+
+    &::before {
+      content: ' ';
+    }
+  }
+
+  dt,
+  .unit {
+    color: var(--muted);
+  }
+
+  .unit {
+    grid-area: unit;
+  }
+
+  .figure {
+    grid-area: figure;
+    font-size: 46px;
+    font-weight: 300;
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+}
+
+.stream {
+  grid-area: stream;
+  position: relative;
+  z-index: 1;
+  width: calc(2 * var(--half));
+  touch-action: pan-y;
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .flow {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    transform-origin: 50% 50%;
+  }
+
+  path {
+    fill: none;
+  }
+
+  .fill {
+    &.down {
+      fill: var(--down-fill);
+    }
+
+    &.up {
+      fill: var(--up-fill);
+    }
+  }
+
+  .line {
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+
+    &.down {
+      stroke: var(--down);
+    }
+
+    &.up {
+      stroke: var(--up);
+    }
+  }
+
+  .guides {
+    stroke: rgb(255 255 255 / 0.2);
+  }
+
+  /* When, along the stream's far edge, and how much, at the foot of the measuring lines. */
+  .ago,
+  .measure,
+  .readout {
+    position: absolute;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .ago,
+  .measure {
+    color: var(--muted);
+  }
+
+  .ago {
+    top: calc(var(--at) * 100%);
+    right: calc(50% + 8px);
+    translate: 0 -100%;
+
+    /* Clear of the measures at the foot. */
+    &:nth-of-type(2) {
+      translate: 0 calc(-100% - 20px);
+    }
+  }
+
+  .measure {
+    bottom: 4px;
+  }
+
+  .measure.down {
+    right: calc(50% + var(--measure) + 5px);
+  }
+
+  .measure.up {
+    left: calc(50% + var(--measure) + 5px);
+  }
+
+  .readout {
+    top: calc(var(--at) * 100%);
+    left: 100%;
+    z-index: 2;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: var(--raised);
+    translate: 0 -50%;
+    font-size: 14px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      right: 100%;
+      width: calc(2 * var(--half));
+      height: 1px;
+      background: var(--ink);
+    }
+  }
+}
+
+/* What happened, at its moment. */
+.mark {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  height: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin-left: -3.5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  &.burst::before {
+    background: var(--ink);
+  }
+
+  &.moved::before {
+    border-radius: 0;
+  }
+
+  span {
+    max-width: 190px;
+    margin-left: 7px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 0 4px #000, 0 0 8px #000;
+    transition: translate 0.3s var(--out), opacity 0.3s;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+/* Across the page: now is at the right, what goes out rises toward the globe. */
+@media (max-width: 640px), (max-width: 1000px) and (max-aspect-ratio: 1) {
+  .stream {
+    width: auto;
+
+    .ago {
+      top: calc(50% + 4px);
+      right: auto;
+      left: calc((1 - var(--at)) * 100%);
+      translate: 6px 0;
+
+      /* The stream ends there, at the edge of the screen. */
+      &:nth-of-type(2) {
+        display: none;
+      }
+    }
+
+    .measure {
+      bottom: auto;
+      left: 6px;
+    }
+
+    .measure.up {
+      left: 6px;
+      bottom: calc(50% + var(--measure) + 1px);
+    }
+
+    .measure.down {
+      right: auto;
+      top: calc(50% + var(--measure) + 1px);
+    }
+
+    .readout {
+      top: auto;
+      bottom: 100%;
+      left: calc((1 - var(--at)) * 100%);
+      translate: calc((var(--at) - 1) * 100%) 0;
+
+      &::before {
+        top: 100%;
+        right: auto;
+        left: calc((1 - var(--at)) * 100%);
+        width: 1px;
+        height: 112px;
+      }
+    }
+  }
+
+  .mark {
+    top: 50%;
+    right: 0;
+    left: auto;
+    flex-direction: row-reverse;
+
+    &::before {
+      margin: 0 -3.5px 0 0;
+    }
+
+    span {
+      margin: 0 7px 0 0;
+      translate: 0 -14px !important;
+    }
+
+    /* Side by side there is room for the words of one. */
+    &:not(:first-child) span {
+      opacity: 0;
+    }
+  }
+
+  .speeds {
+    position: relative;
+    flex-direction: column-reverse;
+    width: auto;
+    padding: 0 var(--edge) 0 0;
+
+    > div {
+      display: flex;
+      flex: 1 1 0;
+      align-items: baseline;
+      padding: 0 0 0 12px;
+      text-align: left;
+    }
+
+    /* Set from the middle out here too: one stands on the line, the other hangs from it. */
+    .up {
+      align-items: last baseline;
+    }
+
+    dt {
+      order: 1;
+    }
+
+    .figure {
+      min-width: 1.7em;
+      margin-right: 6px;
+      font-size: 34px;
+      text-align: right;
+      line-height: 56px;
+    }
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1100px) {
+  .speeds {
+    font-size: 14px;
+
+    > div {
+      padding: 0 6px;
+    }
+
+    .figure {
+      font-size: 38px;
+    }
+  }
+}

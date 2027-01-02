@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface Theme {
+interface Theme {
   /** Home, the rim of the atmosphere, dawn and dusk, and the controls. */
   accent: string;
   /** Traffic sent and received: arcs, pulses, figures and the history chart. */
@@ -23,7 +23,7 @@ export const DEFAULT_THEME: ThemeName = 'ice';
 
 /**
  * The scene's colours. Every material holds these objects themselves as uniform values, so
- * setTheme changes them in place and the next frame draws in the new colours. The HUD follows
+ * setTheme changes them in place and the next frame draws in the new colours. The panel follows
  * through CSS variables.
  */
 export const ACCENT = new THREE.Color(THEMES[DEFAULT_THEME].accent);

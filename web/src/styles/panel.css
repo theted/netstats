@@ -1,0 +1,321 @@
+/* Who this is, and how things stand. */
+.who {
+  grid-area: who;
+  padding: 26px 0 0 var(--edge);
+
+  h1 {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+
+  p {
+    color: var(--muted);
+  }
+
+  .state {
+    display: flex;
+    gap: 8px;
+    color: var(--ink);
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 8px;
+      height: 8px;
+      margin-top: 0.42em;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+  }
+
+  .note:empty {
+    display: none;
+  }
+}
+
+[data-tone='live'] .state::before {
+  background: var(--accent);
+}
+
+[data-tone='lost'] {
+  .state::before {
+    background: #ff6b6b;
+  }
+
+  /* What was last heard is no longer true. */
+  .going {
+    opacity: 0.55;
+  }
+}
+
+.body {
+  grid-area: body;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  box-sizing: border-box;
+  padding: 26px 0 18px var(--edge);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* Who the traffic is with. */
+.going {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  transition: opacity 0.3s;
+}
+
+/* A sentence of three counts, and each of them a way to group what is below. */
+.tabs {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+
+  button {
+    position: relative;
+    padding: 4px 0;
+    color: var(--muted);
+    white-space: nowrap;
+    transition: color 0.15s;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      height: 2px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transition: transform 0.25s var(--out);
+    }
+
+    &:hover,
+    &[aria-pressed='true'] {
+      color: var(--ink);
+    }
+
+    &[aria-pressed='true'] {
+      font-weight: 600;
+
+      &::after {
+        transform: none;
+      }
+    }
+  }
+}
+
+/* The rows take what height is left; list.ts counts how many fit. */
+.rows {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  margin-left: -10px;
+
+  > div {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+
+  ol {
+    /* One layer for all rows: as the bars change, only the list is painted again. */
+    will-change: transform;
+  }
+
+  li {
+    height: var(--row, 38px);
+  }
+
+  button {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 2.5em;
+    align-items: center;
+    column-gap: 5px;
+    width: 100%;
+    height: calc(100% - 6px);
+    padding: 0 8px 0 10px;
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: 500;
+
+    &:hover,
+    &.lit {
+      background: rgb(255 255 255 / 0.09);
+    }
+
+    &.lit::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border: 1px solid var(--ink);
+      border-radius: inherit;
+    }
+
+    &[aria-pressed='true']::after {
+      border-width: 2px;
+    }
+  }
+
+  .figure {
+    margin-left: 8px;
+  }
+
+  .unit {
+    font-size: 13px;
+    font-weight: 400;
+    color: color-mix(in srgb, var(--ink) 78%, transparent);
+  }
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Length against the busiest row, in two parts: download, then upload. */
+.bar {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: 4px;
+
+  i {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+  }
+
+  .down {
+    background: var(--down-fill);
+  }
+
+  .up {
+    background: var(--up-fill);
+  }
+}
+
+.rows button,
+.ranks li {
+  isolation: isolate;
+}
+
+.rest {
+  padding: 2px 0 0 10px;
+  color: var(--muted);
+}
+
+/* Since the page opened. */
+.log {
+  h2 {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  ol {
+    margin-top: 8px;
+  }
+
+  button {
+    display: grid;
+    grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
+    gap: 10px;
+    width: calc(100% + 18px);
+    height: 27px;
+    align-items: center;
+    margin-left: -10px;
+    padding: 0 8px 0 10px;
+    border-radius: 4px;
+
+    &:enabled:hover {
+      background: rgb(255 255 255 / 0.09);
+    }
+  }
+
+  .time,
+  .note,
+  .none {
+    color: var(--muted);
+  }
+
+  .note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .none:empty {
+    display: none;
+  }
+}
+
+footer {
+  color: var(--muted);
+  font-size: 13px;
+
+  a {
+    color: inherit;
+  }
+}
+
+@media (min-width: 641px) and (min-aspect-ratio: 1), (min-width: 1001px) {
+  /* Less room below: the log gives way to the list. */
+  @media (max-height: 760px) {
+    .body {
+      gap: 14px;
+      padding-top: 14px;
+    }
+
+    .log li:nth-child(n + 4) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 640px), (max-width: 1000px) and (max-aspect-ratio: 1) {
+  /* Two lines above the globe: the name beside the buttons, and below it how things stand. */
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 14px;
+    padding: 13px var(--edge) 4px;
+
+    h1 {
+      flex: 0 0 100%;
+      margin-bottom: 4px;
+      font-size: 20px;
+    }
+
+    .where {
+      flex: 1 1 0;
+      order: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .note {
+      flex: 0 0 100%;
+      order: 1;
+    }
+  }
+
+  .body {
+    padding: 14px var(--edge) 18px;
+  }
+
+  .rows {
+    --rows: 8;
+    flex: none;
+    min-height: 0;
+
+    > div {
+      position: static;
+    }
+  }
+}

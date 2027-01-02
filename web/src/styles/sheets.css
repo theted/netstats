@@ -1,0 +1,390 @@
+/* The buttons in the corner and the sheets they open. */
+.corner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 2px;
+}
+
+.tool {
+  padding: 9px;
+  border-radius: 6px;
+  color: var(--muted);
+  line-height: 0;
+  /* An arc may pass behind. */
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 4px #000);
+  transition: color 0.15s, background 0.15s;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  &:hover,
+  &:has(+ .sheet:popover-open) {
+    color: var(--ink);
+    background: var(--raised);
+  }
+}
+
+/* A popover: it grows from the button over it, instead of appearing in the middle. */
+.sheet {
+  inset: 60px 14px auto auto;
+  margin: 0;
+  width: min(346px, calc(100vw - 16px));
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 16px 20px 20px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--ink);
+  transform-origin: calc(100% - var(--from, 20px)) -20px;
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 0.12s ease-in, transform 0.12s ease-in, display 0.12s allow-discrete, overlay 0.12s allow-discrete;
+
+  &:popover-open {
+    opacity: 1;
+    transform: none;
+    transition-duration: 0.2s;
+    transition-timing-function: var(--out);
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+  }
+
+  &.settings {
+    --from: 62px;
+  }
+
+  &.stats {
+    --from: 104px;
+  }
+
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  h2 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  h3 {
+    font-weight: 600;
+  }
+
+  .close {
+    margin: -6px -10px -6px 0;
+    padding: 2px 10px 6px;
+    font-size: 22px;
+    line-height: 1;
+    color: var(--muted);
+
+    &:hover {
+      color: var(--ink);
+    }
+  }
+
+  .note {
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+
+/* How to read the page. */
+.help {
+  p + p {
+    margin-top: 10px;
+  }
+
+  .keys {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    margin-top: 16px;
+  }
+
+  kbd {
+    display: inline-block;
+    min-width: 1.2em;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.12);
+    font: inherit;
+    text-align: center;
+  }
+
+  @media (hover: none) {
+    .keys {
+      display: none;
+    }
+  }
+}
+
+.settings {
+  input {
+    accent-color: var(--accent);
+  }
+
+  .check {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    cursor: pointer;
+  }
+
+  [role='switch'] {
+    appearance: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.2);
+    cursor: inherit;
+    transition: background 0.18s;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ink);
+      transition: transform 0.18s var(--out), background 0.18s;
+    }
+
+    &:checked {
+      background: var(--accent);
+
+      &::after {
+        transform: translateX(14px);
+        background: #000;
+      }
+    }
+  }
+
+  .slider {
+    display: block;
+    margin-top: 12px;
+  }
+
+  .row {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .value {
+    color: var(--muted);
+  }
+
+  [type='range'] {
+    display: block;
+    width: 100%;
+    margin: 8px 0 4px;
+  }
+
+  .colors {
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0;
+    margin-bottom: 10px;
+  }
+
+  .reset {
+    margin-top: 18px;
+    color: var(--muted);
+    text-decoration: underline;
+
+    &:hover {
+      color: var(--ink);
+    }
+  }
+}
+
+.swatches {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* A theme as it looks: what comes in, what goes out, and the accent between them. */
+.swatch {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--of-accent) 5px, var(--raised) 6px 8px, transparent 9px),
+    linear-gradient(to right, var(--of-down) 50%, var(--of-up) 50%);
+  cursor: pointer;
+
+  &:has(:checked) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px dashed var(--ink);
+    outline-offset: 3px;
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* The ring of hues, around the colour this one brings back. */
+  &.custom {
+    background:
+      radial-gradient(circle, var(--of-accent) 5px, var(--raised) 6px 8px, transparent 9px),
+      conic-gradient(#f66, #ff6, #6f6, #6ff, #66f, #f6f, #f66);
+  }
+}
+
+.field {
+  position: relative;
+  height: 84px;
+  margin-top: 16px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.6), transparent),
+    linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+
+  .spot {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    margin: -8px 0 0 -8px;
+    border: 2px solid #000;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #fff;
+  }
+}
+
+/* Totals over a span of time, then ranked lists. */
+.stats {
+  .totals {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 10px;
+    align-items: baseline;
+
+    .total {
+      font-size: 32px;
+      font-weight: 300;
+      letter-spacing: -0.03em;
+      line-height: 1.25;
+    }
+
+    .ways {
+      flex-direction: column;
+      align-self: center;
+    }
+
+    .note {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .span {
+    color: var(--muted);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 14px;
+    margin-top: 8px;
+  }
+
+  dt {
+    color: var(--muted);
+  }
+
+  section:not(:first-child) {
+    margin-top: 20px;
+  }
+
+  /* The ranked lists and the header above them share columns: a name, then two values. */
+  .ranked,
+  .ranks li {
+    display: grid;
+    grid-template-columns: 1fr 4.4em 4.4em;
+    column-gap: 8px;
+    align-items: center;
+  }
+
+  .ranks li {
+    position: relative;
+    height: 26px;
+    margin: 2px -8px 0;
+    padding: 0 8px;
+  }
+
+  .sort {
+    justify-self: end;
+    color: var(--muted);
+
+    &[aria-pressed='true'] {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  .ranks .note,
+  .dim {
+    color: color-mix(in srgb, var(--ink) 72%, transparent);
+  }
+
+  .value {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px), (max-width: 1000px) and (max-aspect-ratio: 1) {
+  /* Beside the page's name, above the globe. */
+  .corner {
+    position: fixed;
+    top: 6px;
+    right: 8px;
+  }
+
+  .tool {
+    padding: 8px;
+  }
+
+  .sheet {
+    inset: 50px 8px auto auto;
+  }
+}
