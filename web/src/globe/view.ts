@@ -10,8 +10,9 @@ import type { Settings } from '../panel/settings.ts';
 import { Arcs } from './arcs.ts';
 import { Callouts } from './callouts.ts';
 import { farSide } from './far-side.ts';
-import { facing } from './geo.ts';
+import { facing, vec3ToLonLat } from './geo.ts';
 import { Globe } from './globe.ts';
+import { hitSphere, toGlobe } from './sphere.ts';
 import { Spin } from './spin.ts';
 
 const FOV = 40;
@@ -47,8 +48,28 @@ const restView = ({ lat, lon }: Place) => {
   return { yaw: f.yaw, pitch: clamp(f.pitch * 0.6, -0.5, 0.5) };
 };
 
-/** The host under the pointer, if any, and where the pointer is on the canvas. */
-export type OnPoint = (flow: Flow | null, x?: number, y?: number) => void;
+/** What is under the pointer: a host at the end of its arc, or else the country there. */
+export interface Pointed {
+  flow: Flow | null;
+  cc: string | null;
+  /** Where the pointer is on the canvas. */
+  x: number;
+  y: number;
+}
+
+interface Hooks {
+  /** Told each frame what is under the pointer, if it is on the globe. Returns the hosts to light for it. */
+  point(at: Pointed | null): ReadonlySet<string> | null;
+  /** What is under the pointer was clicked or tapped. */
+  press(at: Pointed): void;
+  /** Runs after each frame is drawn, dt seconds after the last. */
+  frame(dt: number): void;
+}
+
+/** How far the pointer may move, in pixels, for a press to be a click and not a drag. */
+const CLICK = 5;
+/** How long, in seconds, a host's arc is lit for something that just happened. */
+const FLASH = 1.8;
 
 /** The globe on its canvas: the scene and the camera, the pointer, and when a frame is drawn. */
 export class View {
@@ -56,7 +77,7 @@ export class View {
   /** Device pixels to a CSS pixel on the canvas. */
   pixelRatio = 1;
   private readonly translucent: boolean;
-  private readonly onPoint: OnPoint;
+  private readonly hooks: Hooks;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly scene = new THREE.Scene();
@@ -72,6 +93,7 @@ export class View {
   private paused = false;
   private width = 1;
   private height = 1;
+  private readonly at = new THREE.Vector3();
   private pointer: { x: number; y: number } | null = null;
   /** When someone last did something here. */
   private attended = -Infinity;
@@ -83,9 +105,9 @@ export class View {
    * springs: dragging, zooming and new arcs overshoot a little and settle. translucent: arcs on the far
    * side show faintly through the globe, instead of being hidden by it.
    */
-  constructor(stage: HTMLElement, { springs, translucent }: { springs: boolean; translucent: boolean }, onPoint: OnPoint) {
+  constructor(stage: HTMLElement, { springs, translucent }: { springs: boolean; translucent: boolean }, hooks: Hooks) {
     this.translucent = translucent;
-    this.onPoint = onPoint;
+    this.hooks = hooks;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x000000, 1);
     this.canvas = this.renderer.domElement;
@@ -109,9 +131,20 @@ export class View {
     new ResizeObserver(resize).observe(stage);
     resize();
 
-    this.canvas.addEventListener('pointermove', (e) => {
+    const follow = (e: PointerEvent) => {
       const r = this.canvas.getBoundingClientRect();
       this.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    let down = { x: 0, y: 0 };
+    this.canvas.addEventListener('pointermove', follow);
+    this.canvas.addEventListener('pointerdown', (e) => {
+      follow(e);
+      down = this.pointer!;
+    });
+    this.canvas.addEventListener('pointerup', (e) => {
+      follow(e);
+      const { x, y } = this.pointer!;
+      if (Math.hypot(x - down.x, y - down.y) < CLICK) hooks.press(this.under(x, y));
     });
     this.canvas.addEventListener('pointerleave', () => (this.pointer = null));
     for (const type of ATTENTIVE) {
@@ -154,9 +187,33 @@ export class View {
     this.arcs.picked = ids;
   }
 
-  /** Puts a name on the globe for a moment, at the end of a host's arc. */
-  name(text: string, id: string) {
+  /** Outlines a country; null outlines none. */
+  outline(cc: string | null) {
+    this.globe.pick(cc);
+  }
+
+  /** Something happened at a host: its arc and its country's other ones light up, and it is named, for a moment. */
+  announce(text: string, id: string, ids: Iterable<string>) {
     this.callouts.show(text, id);
+    this.arcs.flash(ids, FLASH);
+  }
+
+  /** Where the end of a host's arc is on the canvas, and whether it is on the side that faces us. Null if it has none. */
+  place(id: string) {
+    const { at, camera, globe, height, width } = this;
+    if (!this.arcs.endFor(id, at)) return null;
+    at.applyMatrix4(globe.group.matrixWorld);
+    const front = at.dot(camera.position) > at.lengthSq();
+    at.project(camera);
+    return { x: ((at.x + 1) / 2) * width, y: ((1 - at.y) / 2) * height, front };
+  }
+
+  private under(x: number, y: number): Pointed {
+    const { arcs, camera, globe, height, spin, width } = this;
+    const flow = arcs.pick(x, y, camera, globe.group, width, height);
+    const hit = flow ? null : hitSphere((x / width) * 2 - 1, 1 - (y / height) * 2, spin.dist, FOV, width / height);
+    const place = hit && vec3ToLonLat(toGlobe(hit, spin.yaw, spin.pitch));
+    return { flow, cc: place && globe.countryAt(place.lon, place.lat), x, y };
   }
 
   /** Follows the settings, and holds still while paused: the globe can still be turned. */
@@ -214,16 +271,15 @@ export class View {
     camera.lookAt(0, 0, 0);
     this.scene.updateMatrixWorld();
 
-    const hovered = pointer && !spin.isDragging ? arcs.pick(pointer.x, pointer.y, camera, globe.group, width, height) : null;
-    arcs.hovered = hovered?.id ?? null;
-    this.onPoint(hovered, pointer?.x, pointer?.y);
-    this.canvas.className = spin.isDragging ? 'dragging' : hovered ? 'pointing' : '';
+    arcs.hovered = this.hooks.point(pointer && !spin.isDragging ? this.under(pointer.x, pointer.y) : null);
+    this.canvas.className = spin.isDragging ? 'dragging' : arcs.hovered ? 'pointing' : '';
 
     arcs.update(dt, this.clock, width, height, pixelRatio);
     this.callouts.update(this.paused ? 0 : dt, camera, globe.group, width, height);
-    globe.update(this.clock, pixelRatio);
+    globe.update(dt, this.clock, pixelRatio);
     if (this.glow) this.composer.render(dt);
     else this.renderer.render(this.scene, camera);
+    this.hooks.frame(dt);
   }
 
   private loadFineLand() {

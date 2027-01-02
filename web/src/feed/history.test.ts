@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ceiling, History } from './history.ts';
+import { ceiling, guide, History, width } from './history.ts';
 
 const at = (t: number, down = 1) => ({ t, up: 0, down });
 const times = (h: History, now: number) => h.runs(now).map((run) => run.map((s) => s.t));
@@ -32,4 +32,10 @@ test('starts again when the clock is set back', () => {
 
 test('rounds the scale up to a clean figure', () => {
   assert.deepEqual([0, 1001, 3000, 6e6].map(ceiling), [1000, 2000, 5000, 1e7]);
+});
+
+test('the measuring line is a clean figure about halfway out', () => {
+  const tops = [1e3, 2e3, 5e3, 1e7];
+  assert.deepEqual(tops.map(guide), [200, 500, 1000, 2e6]);
+  for (const top of tops) assert.ok(Math.abs(width(guide(top), top) - 0.47) < 0.04);
 });

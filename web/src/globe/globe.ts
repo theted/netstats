@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { mesh } from 'topojson-client';
+import { ACCENT } from '../theme.ts';
+import { Countries } from './countries.ts';
+import { earth, halo } from './earth.ts';
 import { FAR_SIDE_GLSL, farSide } from './far-side.ts';
 import { lonLatToVec3 } from './geo.ts';
-import { earth, halo } from './earth.ts';
-import { graticule, lines } from './lines.ts';
 import { landTexture, type World } from './land.ts';
+import { graticule, lines } from './lines.ts';
 import { subsolar } from './sun.ts';
-import { ACCENT } from '../theme.ts';
+
+/** Time constant, in seconds, of an outline coming and going. */
+const OUTLINE_TAU = 0.08;
 
 /**
  * The globe itself: an earth lit by the sun as it stands now, so one side is in daylight and the
@@ -24,8 +28,12 @@ export class Globe {
   private readonly beaconMaterial: THREE.ShaderMaterial;
   private readonly sun = { value: new THREE.Vector3(1, 0, 0) };
   private readonly landMap: { value: THREE.Texture | null } = { value: null };
-  private land: THREE.LineSegments[] = [];
+  private land: ReturnType<typeof lines>[] = [];
   private sunAt = -Infinity;
+  private countries: Countries | null = null;
+  /** The country picked out, and its outline on the globe, which outlasts it while it fades. */
+  private picked: string | null = null;
+  private outlined: { cc: string; lines: ReturnType<typeof lines> } | null = null;
   /** Motion is reduced: home's ring holds still. */
   still = false;
 
@@ -84,10 +92,33 @@ export class Globe {
     for (const old of this.land) {
       this.group.remove(old);
       old.geometry.dispose();
-      (old.material as THREE.Material).dispose();
+      old.material.dispose();
     }
     this.land = [lines(coast.coordinates, 1.0015, 0.32), lines(borders.coordinates, 1.0012, 0.12)];
     this.group.add(...this.land);
+    this.countries = new Countries(topo);
+  }
+
+  /** The country at a place, once the map has arrived. */
+  countryAt(lon: number, lat: number) {
+    return this.countries?.at(lon, lat) ?? null;
+  }
+
+  /** Draws the outline of one country brightly; null lets it fade. */
+  pick(cc: string | null) {
+    this.picked = cc;
+    if (!cc || !this.countries || cc === this.outlined?.cc) return;
+    this.dropOutline();
+    this.outlined = { cc, lines: lines(this.countries.outline(cc), 1.002, 0) };
+    this.group.add(this.outlined.lines);
+  }
+
+  private dropOutline() {
+    if (!this.outlined) return;
+    this.group.remove(this.outlined.lines);
+    this.outlined.lines.geometry.dispose();
+    this.outlined.lines.material.dispose();
+    this.outlined = null;
   }
 
   setHome(lon: number, lat: number) {
@@ -98,7 +129,13 @@ export class Globe {
     this.beacon.visible = true;
   }
 
-  update(time: number, pixelRatio: number) {
+  update(dt: number, time: number, pixelRatio: number) {
+    if (this.outlined) {
+      const { uOpacity } = this.outlined.lines.material.uniforms;
+      const lit = this.picked === this.outlined.cc ? 1 : 0;
+      uOpacity.value += (lit - uOpacity.value) * (1 - Math.exp(-dt / OUTLINE_TAU));
+      if (!lit && uOpacity.value < 0.01) this.dropOutline();
+    }
     // A quarter of the way through its cycle the ring stands clear of the dot. A cycle is two seconds.
     this.beaconMaterial.uniforms.uTime.value = this.still ? 0.5 : time % 2;
     // The sun moves a quarter of a degree a minute.

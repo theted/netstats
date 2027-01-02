@@ -12,10 +12,10 @@ const PALEST = 0.8;
  */
 export const colorField = (parent: HTMLElement, onPick: (color: string) => void) => {
   const field = el('div', 'field', parent);
-  const mark = el('div', 'mark', field);
+  const spot = el('div', 'spot', field);
   field.tabIndex = 0;
   field.setAttribute('role', 'slider');
-  field.setAttribute('aria-label', 'color: left and right for the hue, up and down for how pale');
+  field.setAttribute('aria-label', 'Colour: left and right for the hue, up and down for how pale');
   field.setAttribute('aria-valuemin', '0');
   field.setAttribute('aria-valuemax', '360');
   let hue = 0;
@@ -52,9 +52,9 @@ export const colorField = (parent: HTMLElement, onPick: (color: string) => void)
       new THREE.Color(color).getHSL(hsl, THREE.SRGBColorSpace);
       hue = hsl.h;
       pale = clamp((hsl.l - 0.5) / (PALEST - 0.5), 0, 1);
-      mark.style.left = `${hue * 100}%`;
-      mark.style.top = `${(1 - pale) * 100}%`;
-      mark.style.background = color;
+      spot.style.left = `${hue * 100}%`;
+      spot.style.top = `${(1 - pale) * 100}%`;
+      spot.style.background = color;
       field.setAttribute('aria-valuenow', String(Math.round(hue * 360)));
       field.setAttribute('aria-valuetext', color);
     },

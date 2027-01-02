@@ -1,0 +1,202 @@
+/* The globe, and what lies over it. */
+.stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The stream lies over this edge: the globe and its glow fade out behind it, also when zoomed into. */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, #000, transparent var(--half));
+  pointer-events: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+
+  &.pointing {
+    cursor: pointer;
+  }
+
+  &.dragging {
+    cursor: grabbing;
+  }
+}
+
+/* The measure of the arcs, in a corner as on a map. */
+.key {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.widths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  i {
+    width: 22px;
+    border-radius: 3px;
+    background: currentColor;
+  }
+}
+
+/* Words put on the globe: what just happened at the end of an arc, and the place of a row. */
+.callout,
+.link-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-top: -0.7em;
+  padding: 0 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 0 3px #000, 0 0 8px #000, 0 0 12px #000;
+}
+
+.callout {
+  opacity: 0;
+  transition: opacity 0.6s;
+
+  &.show {
+    opacity: 1;
+  }
+}
+
+/* The line from a row to its place. */
+.link {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.25;
+  transition: opacity 0.2s;
+
+  /* Round on the other side of the globe. */
+  &.behind {
+    opacity: 0.5;
+  }
+}
+
+.link-name {
+  z-index: 2;
+}
+
+.over {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(420px, calc(100% - 2 * 240px));
+  padding: 7px 14px;
+  border-radius: 6px;
+  background: var(--raised);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  transition: opacity 0.2s, display 0.2s allow-discrete;
+
+  &:empty {
+    display: none;
+    opacity: 0;
+  }
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: var(--raised);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+
+  &.show {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .head {
+    font-weight: 600;
+  }
+
+  .sub {
+    color: var(--muted);
+  }
+}
+
+/* A dash in a way's colour before its words. */
+.ways .down,
+.ways .up,
+.tip .down,
+.tip .up {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+
+  &::before {
+    content: '';
+    width: 12px;
+    height: 3px;
+    background: var(--down);
+  }
+}
+
+.ways .up::before,
+.tip .up::before {
+  background: var(--up);
+}
+
+@media (max-width: 1000px) {
+  .over {
+    top: auto;
+    bottom: 16px;
+    max-width: calc(100% - 40px);
+  }
+
+  .key {
+    display: none;
+  }
+}
+
+/* Here the edges are the top and the bottom one. */
+@media (max-width: 640px), (max-width: 1000px) and (max-aspect-ratio: 1) {
+  .stage::before {
+    background:
+      linear-gradient(#000, transparent 18px),
+      linear-gradient(to top, #000, transparent 40px);
+  }
+}

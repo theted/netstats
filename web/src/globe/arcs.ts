@@ -40,6 +40,8 @@ interface Arc {
   fade: number;
   highlight: number;
   alive: boolean;
+  /** Seconds left of being lit up on its own, for something that just happened. */
+  flash: number;
   /** Seconds since the host dropped out of the feed. */
   gone: number;
   upDue: number;
@@ -58,7 +60,8 @@ export class Arcs {
   readonly ends: THREE.Points;
   readonly pulses: Pulses;
   readonly dots: Dots;
-  hovered: string | null = null;
+  /** The hosts pointed at on the globe: their arcs light up, and the rest stay as they are. */
+  hovered: ReadonlySet<string> | null = null;
   /** Seconds an arc takes to fade once its host has dropped out of the feed. */
   trail = 0;
   /** Draw arcs as flight paths, low over the ground like a plane's route, rather than as bows. */
@@ -142,6 +145,7 @@ export class Arcs {
         fade: 0,
         highlight: 0,
         alive: true,
+        flash: 0,
         gone: 0,
         upDue: 0.7, // most of the way to the first pulse, so a new host shows traffic quickly
         downDue: 0.7,
@@ -184,8 +188,9 @@ export class Arcs {
       if (!arc.alive && !this.paused) arc.gone += dt;
       const fade = arc.alive ? 1 : Math.max(0, 1 - arc.gone / Math.max(this.trail, 1e-3));
       arc.fade += (fade - arc.fade) * ease(arc.alive ? 0.25 : 0.6);
-      const lit = this.hovered === id || (this.picked?.has(id) ?? false);
-      arc.highlight += ((lit ? 1 : 0) - arc.highlight) * ease(0.12);
+      const lit = this.hovered?.has(id) || this.picked?.has(id);
+      arc.flash = Math.max(0, arc.flash - dt);
+      arc.highlight += ((lit || arc.flash > 0 ? 1 : 0) - arc.highlight) * ease(0.12);
       arc.weight += ((this.picked && !lit ? UNPICKED : 1) - arc.weight) * ease(0.12);
       arc.width += (arcWidth(rate) - arc.width) * ease(0.5);
       if (rate >= 1) arc.share += (arc.flow.up / rate - arc.share) * ease(0.5);
@@ -237,6 +242,14 @@ export class Arcs {
       }
     }
     return best;
+  }
+
+  /** Lights these hosts' arcs for a moment. */
+  flash(ids: Iterable<string>, seconds: number) {
+    for (const id of ids) {
+      const arc = this.arcs.get(id);
+      if (arc) arc.flash = seconds;
+    }
   }
 
   /** Puts the end of a host's arc in out, a little above the ground. False if it has none. */

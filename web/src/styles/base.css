@@ -1,0 +1,137 @@
+/*
+ * Overpass, drawn after the lettering of road signs: where to, and how much. Open Font License, in
+ * fonts/OFL.txt. Both files are cut down with fonttools to weights 300–700 and the figures of fixed width;
+ * the second one is fetched only for names that need it, such as Łódź.
+ */
+@font-face {
+  font-family: Overpass;
+  src: url('../fonts/overpass-latin.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+  /* Its own measures set words high in their line. */
+  ascent-override: 97%;
+  descent-override: 29%;
+}
+
+@font-face {
+  font-family: Overpass;
+  src: url('../fonts/overpass-latin-ext.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+  ascent-override: 97%;
+  descent-override: 29%;
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+300-31B, U+1E00-1EFF;
+}
+
+/* The accent, up and down colours are set again from theme.ts when the theme changes. */
+:root {
+  --accent: #7fd4ff;
+  --up: #d9702b;
+  --down: #2b97d8;
+  --ink: #edf2f7;
+  --muted: #a3b0be;
+  /* What lies over the globe: nearly black, with a little of the theme in it. */
+  --raised: color-mix(in oklab, var(--accent) 9%, #0a0f14);
+  /* Bars and the stream: dark enough to read words on, however light the colour is. */
+  --down-fill: oklch(from var(--down) min(l * 0.52, 0.36) calc(c * 0.52) h);
+  --up-fill: oklch(from var(--up) min(l * 0.52, 0.36) calc(c * 0.52) h);
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The column of words, and half the breadth of the stream beside it. The globe starts in the stream's middle. */
+  --words: 334px;
+  --half: 96px;
+  --edge: 28px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: var(--ink);
+  font: 400 15px/1.4 Overpass, 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  display: grid;
+  grid-template:
+    'who speeds stage' auto
+    'body stream stage' minmax(0, 1fr)
+    / var(--words) var(--half) minmax(0, 1fr);
+  position: relative;
+  height: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+
+  &:enabled {
+    cursor: pointer;
+  }
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+ol {
+  list-style: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --words: 280px;
+    --half: 72px;
+    --edge: 20px;
+  }
+}
+
+/* A tall or narrow screen: the globe above, the stream across, the list below it, scrolling on its own. */
+@media (max-width: 640px), (max-width: 1000px) and (max-aspect-ratio: 1) {
+  :root {
+    --edge: 18px;
+  }
+
+  #app {
+    grid-template:
+      'who who' auto
+      'stage stage' minmax(0, 46fr)
+      'stream speeds' 112px
+      'body body' minmax(0, 54fr)
+      / minmax(0, 1fr) auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+  }
+}
